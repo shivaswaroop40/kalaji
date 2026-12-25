@@ -86,6 +86,7 @@ h1,h2,h3{color:var(--red-deep);font-weight:700;font-stretch:112%;letter-spacing:
 .m.bot{align-self:flex-start;border-radius:14px 14px 14px 3px}
 .m small{display:block;color:var(--soft);font-size:13.5px;line-height:1.35}
 .m .big{font-size:16.5px}
+.m small.say{font-family:var(--mono);font-size:12px;letter-spacing:.01em;color:var(--red);margin:2px 0 3px}
 .m em{font-style:normal}
 .m blockquote{margin:5px 0 2px;border-left:2px solid var(--red);padding-left:8px}
 .m :lang(te){line-height:1.7}
@@ -269,7 +270,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       <h1 class="gloss">One voice note about Ajji, and what Kalaji does with it.</h1>
     </div>
     <div>
-      <p class="sub">This is a replay of a real run of the bot, with an invented family. The words are the bot's own and the voice is Bulbul's.</p>
+      <p class="sub">This is a replay of a real run of the bot, with an invented family. The words are the bot's own. Both voices are Bulbul's.</p>
       <nav class="langs" aria-label="Watch it in another language">
         <a href="?lang=kn" data-l="kn">Kannada</a><a href="?lang=hi" data-l="hi">Hindi</a><a href="?lang=ta" data-l="ta">Tamil</a><a href="?lang=te" data-l="te">Telugu</a><a href="?lang=ml" data-l="ml">Malayalam</a>
       </nav>
@@ -286,9 +287,10 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div>
       <div class="cell"><div class="msgs">
         <div class="day" data-d="500">Thu 24 Dec, 11:30 · Stockholm</div>
-        <div class="m me" data-d="2800">
-          <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i><i style="--h:8px"></i><i style="--h:18px"></i></span></div>
+        <div class="m me" data-d="4600" data-clip="note-kn">
+          <div class="vn clip"><button type="button" class="pl" data-play="note-kn" aria-label="Play the voice note, in Kannada"></button><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i><i style="--h:8px"></i><i style="--h:18px"></i></span><span class="t">You · 0:04</span><audio controls preload="none" src="/clips/note-kn.mp3"></audio></div>
           <div class="big" lang="kn">ಅಜ್ಜಿಗೆ ನಾಳೆ ಬೆಳಗ್ಗೆ ಹತ್ತು ಗಂಟೆಗೆ eye checkup ಇದೆ</div>
+          <small class="say">aj-ji-ge naa-le be-lag-ge hat-tu gan-te-ge eye checkup i-de</small>
           <small class="g">Ajji has an eye checkup tomorrow at ten in the morning.</small>
         </div>
         <div class="m bot" data-d="2600">
@@ -342,8 +344,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
         <div class="turn bot" data-d="7000" data-clip="reminder-kn">
           <div class="m bot">
             <div class="vn clip"><button type="button" class="pl" data-play="reminder-kn" aria-label="Play the spoken reminder, in Kannada"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t"><span class="by">Bulbul · </span>Kannada · 0:04</span><audio controls preload="none" src="/clips/reminder-kn.mp3"></audio></div>
-            <b lang="kn">Ajji: eye checkup. ಇವತ್ತೇ.</b><small class="g">Ajji: eye checkup. It's today.</small>
-            <blockquote lang="kn">Ajji, eye checkup ಹೇಗಾಯ್ತು?</blockquote><small class="g">Ajji, how did the eye checkup go?</small>
+            <b lang="kn">Ajji: eye checkup. ಇವತ್ತೇ.</b><small class="say">Ajji: eye checkup. i-vat-tay.</small><small class="g">Ajji: eye checkup. It's today.</small>
+            <blockquote lang="kn">Ajji, eye checkup ಹೇಗಾಯ್ತು?</blockquote><small class="say">Ajji, eye checkup hay-gaay-tu?</small><small class="g">Ajji, how did the eye checkup go?</small>
           </div>
           <div class="keys">
             <div><span class="tapped" id="k-call"><span lang="kn">📞 Call ಮಾಡ್ತೀನಿ</span><small class="g">I'll call</small></span><span><span lang="kn">💬 Message ಕಳಿಸ್ತೀನಿ ↗</span><small class="g">I'll send a message</small></span></div>
@@ -455,9 +457,10 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div>
       <div class="cell"><div class="msgs">
         <div class="day" data-d="500">Thu 24 Dec, 11:30 · Stockholm</div>
-        <div class="m me" data-d="2800">
-          <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">0:04</span></div>
+        <div class="m me" data-d="3200" data-clip="note-hi">
+          <div class="vn clip"><button type="button" class="pl" data-play="note-hi" aria-label="Play the voice note, in Hindi"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">You · 0:02</span><audio controls preload="none" src="/clips/note-hi.mp3"></audio></div>
           <div class="big" lang="hi">मम्मी का कल doctor के पास appointment है</div>
+          <small class="say">mam-mee kaa kal doctor kay paas appointment hai</small>
           <small class="g">Mummy has a doctor's appointment tomorrow.</small>
         </div>
         <div class="turn bot" data-d="5600">
@@ -480,8 +483,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
         <div class="turn bot" data-d="7200" data-clip="reminder-hi2">
           <div class="m bot">
             <div class="vn clip"><button type="button" class="pl" data-play="reminder-hi2" aria-label="Play the spoken reminder, in Hindi"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t"><span class="by">Bulbul · </span>Hindi · 0:04</span><audio controls preload="none" src="/clips/reminder-hi2.mp3"></audio></div>
-            <b lang="hi">आज Mummy का doctor appointment है।</b><small class="g">Mummy's doctor appointment is today.</small>
-            <blockquote lang="hi">Mummy, Appointment कैसी रही?</blockquote><small class="g">Mummy, how was the appointment?</small>
+            <b lang="hi">आज Mummy का doctor appointment है।</b><small class="say">aaj Mummy kaa doctor appointment hai.</small><small class="g">Mummy's doctor appointment is today.</small>
+            <blockquote lang="hi">Mummy, Appointment कैसी रही?</blockquote><small class="say">Mummy, appointment kai-see ra-hee?</small><small class="g">Mummy, how was the appointment?</small>
           </div>
           <div class="keys">
             <div><span class="tapped" id="k-call-hi"><span lang="hi">📞 अभी call कीजिए</span><small class="g">Call now</small></span><span><span lang="hi">💬 Message send कीजिए ↗</span><small class="g">Send a message</small></span></div>
@@ -516,9 +519,10 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div>
       <div class="cell"><div class="msgs">
         <div class="day" data-d="500">Thu 24 Dec, 11:30 · Stockholm</div>
-        <div class="m me" data-d="2800">
-          <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">0:04</span></div>
+        <div class="m me" data-d="3600" data-clip="note-ta">
+          <div class="vn clip"><button type="button" class="pl" data-play="note-ta" aria-label="Play the voice note, in Tamil"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">You · 0:03</span><audio controls preload="none" src="/clips/note-ta.mp3"></audio></div>
           <div class="big" lang="ta">அப்பாவுக்கு நாளைக்கு eye checkup இருக்கு</div>
+          <small class="say">ap-paa-vuk-ku naa-laik-ku eye checkup i-ruk-ku</small>
           <small class="g">Appa has an eye checkup tomorrow.</small>
         </div>
         <div class="turn bot" data-d="5600">
@@ -541,8 +545,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
         <div class="turn bot" data-d="7200" data-clip="reminder-ta">
           <div class="m bot">
             <div class="vn clip"><button type="button" class="pl" data-play="reminder-ta" aria-label="Play the spoken reminder, in Tamil"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t"><span class="by">Bulbul · </span>Tamil · 0:04</span><audio controls preload="none" src="/clips/reminder-ta.mp3"></audio></div>
-            <b lang="ta">இன்னைக்கு Appa-வோட eye checkup.</b><small class="g">Appa's eye checkup is today.</small>
-            <blockquote lang="ta">Appa, Eye checkup எப்படி போச்சு?</blockquote><small class="g">Appa, how did the eye checkup go?</small>
+            <b lang="ta">இன்னைக்கு Appa-வோட eye checkup.</b><small class="say">in-naik-ku Appa-voh-da eye checkup.</small><small class="g">Appa's eye checkup is today.</small>
+            <blockquote lang="ta">Appa, Eye checkup எப்படி போச்சு?</blockquote><small class="say">Appa, eye checkup ep-pa-di poch-chu?</small><small class="g">Appa, how did the eye checkup go?</small>
           </div>
           <div class="keys">
             <div><span class="tapped" id="k-call-ta"><span lang="ta">📞 இப்பவே call பண்ணுங்க</span><small class="g">Call now</small></span><span><span lang="ta">💬 Message அனுப்புங்க ↗</span><small class="g">Send a message</small></span></div>
@@ -577,9 +581,10 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div>
       <div class="cell"><div class="msgs">
         <div class="day" data-d="500">Thu 24 Dec, 11:30 · Stockholm</div>
-        <div class="m me" data-d="2800">
-          <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">0:04</span></div>
+        <div class="m me" data-d="3500" data-clip="note-te">
+          <div class="vn clip"><button type="button" class="pl" data-play="note-te" aria-label="Play the voice note, in Telugu"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">You · 0:02</span><audio controls preload="none" src="/clips/note-te.mp3"></audio></div>
           <div class="big" lang="te">అక్కకి రేపు job interview ఉంది</div>
+          <small class="say">ak-ka-ki ray-pu job interview un-di</small>
           <small class="g">Akka has a job interview tomorrow.</small>
         </div>
         <div class="turn bot" data-d="5600">
@@ -602,8 +607,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
         <div class="turn bot" data-d="7200" data-clip="reminder-te2">
           <div class="m bot">
             <div class="vn clip"><button type="button" class="pl" data-play="reminder-te2" aria-label="Play the spoken reminder, in Telugu"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t"><span class="by">Bulbul · </span>Telugu · 0:04</span><audio controls preload="none" src="/clips/reminder-te2.mp3"></audio></div>
-            <b lang="te">ఈరోజు Akka-ది job interview.</b><small class="g">Akka's job interview is today.</small>
-            <blockquote lang="te">Akka, Job interview ఎలా జరిగింది?</blockquote><small class="g">Akka, how did the job interview go?</small>
+            <b lang="te">ఈరోజు Akka-ది job interview.</b><small class="say">ee-roh-ju Akka-di job interview.</small><small class="g">Akka's job interview is today.</small>
+            <blockquote lang="te">Akka, Job interview ఎలా జరిగింది?</blockquote><small class="say">Akka, job interview e-laa ja-ri-gin-di?</small><small class="g">Akka, how did the job interview go?</small>
           </div>
           <div class="keys">
             <div><span class="tapped" id="k-call-te"><span lang="te">📞 ఇప్పుడే call చేయండి</span><small class="g">Call now</small></span><span><span lang="te">💬 Message పంపండి ↗</span><small class="g">Send a message</small></span></div>
@@ -638,9 +643,10 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div>
       <div class="cell"><div class="msgs">
         <div class="day" data-d="500">Thu 24 Dec, 11:30 · Stockholm</div>
-        <div class="m me" data-d="2800">
-          <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">0:04</span></div>
+        <div class="m me" data-d="4600" data-clip="note-ml">
+          <div class="vn clip"><button type="button" class="pl" data-play="note-ml" aria-label="Play the voice note, in Malayalam"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">You · 0:04</span><audio controls preload="none" src="/clips/note-ml.mp3"></audio></div>
           <div class="big" lang="ml">അമ്മൂമ്മയ്ക്ക് ഇന്ന് eye appointment ഉണ്ട്</div>
+          <small class="say">am-moom-maik-ku in-nu eye appointment un-du</small>
           <small class="g">Ammumma has an eye appointment today.</small>
         </div>
         <div class="turn bot" data-d="5600">
@@ -663,8 +669,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
         <div class="turn bot" data-d="7400" data-clip="reminder-ml">
           <div class="m bot">
             <div class="vn clip"><button type="button" class="pl" data-play="reminder-ml" aria-label="Play the spoken reminder, in Malayalam"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t"><span class="by">Bulbul · </span>Malayalam · 0:04</span><audio controls preload="none" src="/clips/reminder-ml.mp3"></audio></div>
-            <b lang="ml">ഇന്ന് Ammumma-യുടെ eye appointment ആണ്.</b><small class="g">Ammumma's eye appointment is today.</small>
-            <blockquote lang="ml">Ammumma, Eye appointment എങ്ങനെയായിരുന്നു?</blockquote><small class="g">Ammumma, how was the eye appointment?</small>
+            <b lang="ml">ഇന്ന് Ammumma-യുടെ eye appointment ആണ്.</b><small class="say">in-nu Ammumma-yu-de eye appointment aa-nu.</small><small class="g">Ammumma's eye appointment is today.</small>
+            <blockquote lang="ml">Ammumma, Eye appointment എങ്ങനെയായിരുന്നു?</blockquote><small class="say">Ammumma, eye appointment eng-a-ne-yaa-yi-run-nu?</small><small class="g">Ammumma, how was the eye appointment?</small>
           </div>
           <div class="keys">
             <div><span class="tapped" id="k-call-ml"><span lang="ml">📞 ഇപ്പോൾ തന്നെ call ചെയ്യൂ</span><small class="g">Call now</small></span><span><span lang="ml">💬 ഒരു message അയക്കൂ ↗</span><small class="g">Send a message</small></span></div>
@@ -713,7 +719,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 
 <footer>
   <span>Sarvam AI Year-End Hackathon</span>
-  <span>A replay of a real run of the bot · invented family · the bot's own words · Bulbul's voice · notes typed in for the recording</span>
+  <span>A replay of a real run of the bot · invented family · the bot's own words · both voices are Bulbul's, one reading your note · notes typed in for the recording</span>
 </footer>
 
 <script>
@@ -737,8 +743,10 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
   var make = function (tag, cls, html) { var e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e; };
 
-  // The clips are the bot's real voice. Their lengths in milliseconds, rounded up.
-  var CLIPS = { "reminder-kn": 3900, "briefing-kn": 5500, "week-kn": 8700, "reminder-hi": 3700, "reminder-ta": 3600, "reminder-te": 3600, "reminder-hi2": 4500, "reminder-te2": 4200, "reminder-ml": 4200 };
+  // The reminder clips are the bot's real voice. The note-* clips are a second Bulbul voice reading
+  // the person's note. Their lengths in milliseconds, rounded up.
+  var CLIPS = { "reminder-kn": 3900, "briefing-kn": 5500, "week-kn": 8700, "reminder-hi": 3700, "reminder-ta": 3600, "reminder-te": 3600, "reminder-hi2": 4500, "reminder-te2": 4200, "reminder-ml": 4200,
+    "note-kn": 3600, "note-hi": 2200, "note-ta": 2600, "note-te": 2500, "note-ml": 3600 };
   // A fiftieth of a second of silence, played inside a tap so that later clips are allowed to start.
   var SILENCE = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
 
@@ -924,7 +932,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
     bar.style.transform = "scaleX(" + (t / duration).toFixed(4) + ")";
     var text = fmt(t) + " / " + fmt(duration);
     var first = cues.length ? cues[0].at : 0;
-    var hint = sound && t < first ? "Sound is on · Kalaji speaks at " + fmt(first) : "";
+    var hint = sound && t < first ? "Sound is on" : "";
     if (soon.textContent !== hint) soon.textContent = hint;
     if (text !== clockNow) { clockNow = text; clock.textContent = text; }
   }
