@@ -145,21 +145,29 @@ h1,h2,h3{color:var(--red-deep);font-weight:700;font-stretch:112%;letter-spacing:
 footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:var(--mono);font-size:12px;color:var(--soft);text-transform:uppercase;letter-spacing:.04em}
 
 /* the timeline: the script turns the transcript above into one stage that plays itself */
-.tl .player{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto auto 1fr auto;grid-template-areas:"line line" "caps stage" "chs stage" "ctl stage";scroll-margin-top:63px}
+.tl .player{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto auto 1fr auto;grid-template-areas:"line line" "chs stage" "caps stage" "ctl stage";scroll-margin-top:63px}
 .tl .ch{display:none}
 .line{grid-area:line;height:3px;background:var(--line);overflow:hidden}
 .line i{display:block;height:100%;background:var(--red);transform:scaleX(0);transform-origin:0 50%}
 .caps{grid-area:caps;display:grid;align-items:start}
 .caps .cap{grid-area:1/1;visibility:hidden;opacity:0}
 .caps .cap.now{visibility:visible;opacity:1;transition:opacity .45s ease}
-.chs{grid-area:chs;align-self:end;list-style:none;margin:0 32px 24px;padding:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(5,auto);grid-auto-flow:column;border:1px solid var(--red)}
-.chs li{display:flex;border-top:1px solid var(--line)}
-.chs li:nth-child(5n+1){border-top:0}
-.chs li:nth-child(n+6){border-left:1px solid var(--red)}
-.chs button{flex:1;display:flex;gap:9px;align-items:baseline;font:inherit;font-size:14.5px;font-weight:600;font-stretch:88%;line-height:1.25;text-align:left;padding:7px 10px;background:var(--sheet);border:0;color:var(--soft);cursor:pointer}
-.chs button .n{font-family:var(--mono);font-size:11.5px;font-weight:400;min-width:1.4em}
-.chs button.done{color:var(--red-deep)}
-.chs button[aria-current="step"]{background:var(--yellow);color:var(--on-yellow)}
+.langs{display:grid;grid-template-columns:repeat(4,1fr);margin-top:18px;max-width:460px;border:1px solid var(--red)}
+.langs a{padding:10px 6px;text-align:center;font-weight:600;font-stretch:92%;font-size:15.5px;color:var(--red-deep);text-decoration:none;border-left:1px solid var(--red);background:var(--sheet)}
+.langs a:first-child{border-left:0}
+.langs a[aria-current="page"]{background:var(--yellow);color:var(--on-yellow)}
+.rec .langs{display:none}
+.chs{grid-area:chs;list-style:none;margin:20px 32px 0;padding:0;display:flex;gap:5px}
+.chs li{flex:1;display:flex}
+.chs button{flex:1;position:relative;height:28px;padding:0;background:none;border:0;cursor:pointer}
+.chs button::before{content:"";position:absolute;left:0;right:0;top:12px;height:4px;border-radius:2px;background:var(--line)}
+.chs button.done::before{background:var(--red)}
+.chs button[aria-current="step"]::before{background:var(--yellow);box-shadow:0 0 0 1px var(--red)}
+.chs button .n,.chs button .ti{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.tl .cap .mono{display:none}
+.tl .cap{padding-top:14px}
+.caps .cap{transform:translateY(8px)}
+.caps .cap.now{transform:none;transition:opacity .45s ease,transform .45s ease}
 .ctl{grid-area:ctl;border-top:1px solid var(--line);padding:14px 32px 16px;display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}
 .hear{display:flex;align-items:center;gap:12px;font:inherit;text-align:left;background:none;border:0;padding:0;cursor:pointer;color:var(--red-deep);font-weight:700;font-size:15.5px;line-height:1.25;min-width:132px}
 .hear i{width:44px;height:44px;border-radius:50%;background:var(--press);flex:none;display:grid;place-items:center}
@@ -190,7 +198,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 .poster .mono{margin-bottom:8px}
 .stage .endcard{justify-items:start;padding:32px 48px;opacity:0;visibility:hidden;transition:opacity .45s ease,visibility 0s .45s}
 .stage.fin .endcard{opacity:1;visibility:visible;transition:opacity .6s ease .2s}
-.rec .intro,.rec .about{display:none}
+.rec .intro{display:none}
 .rec .cap p.rec-only{display:block}
 @media (min-width:861px){
   .tl .reel .pair{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
@@ -216,18 +224,14 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   .row > :first-child{padding-bottom:0}
   .row > :last-child{padding-top:8px}
   .pill{width:100%}
-  .tl .player{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"line" "caps" "chs" "stage" "ctl";scroll-margin-top:59px}
+  .tl .player{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"line" "chs" "caps" "stage" "ctl";scroll-margin-top:59px}
   .tl .cap{padding:14px 18px 10px}
   .tl .cap h2{font-size:22px;margin:4px 0 6px}
   .tl .cap p{font-size:15.5px;line-height:1.4}
   .tl .cap p.micro{font-size:11.5px;margin-top:6px}
-  .chs{margin:0 18px 10px;grid-template-columns:repeat(5,1fr);grid-template-rows:auto;grid-auto-flow:row}
-  .chs li,.chs li:nth-child(n+6){border-top:0;border-left:1px solid var(--red)}
-  .chs li:nth-child(n+6){border-top:1px solid var(--red)}
-  .chs li:nth-child(5n+1){border-left:0}
-  .chs button{justify-content:center;align-items:center;padding:0;min-height:44px}
-  .chs button .n{min-width:0;font-size:12px}
-  .chs button .ti{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .chs{margin:8px 18px 0}
+  .chs button{height:32px}
+  .chs button::before{top:14px}
   .stage,.rec .stage{border-left:0;border-top:1px solid var(--line);min-height:clamp(330px,calc(100svh - 398px),560px)}
   .rec .stage{min-height:clamp(330px,calc(100svh - 442px),560px)}
   .idle .caps,.idle .chs,.idle .ctl{display:none}
@@ -266,15 +270,16 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
     </div>
     <div>
       <p class="sub">This is a replay of a real run of the bot, with an invented family. The words are the bot's own and the voice is Bulbul's.</p>
-      <p class="micro">In this run the voice notes were given to the bot as text. The live bot hears voice notes with Saaras.</p>
+      <nav class="langs" aria-label="Watch it in another language">
+        <a href="?lang=kn" data-l="kn">Kannada</a><a href="?lang=hi" data-l="hi">Hindi</a><a href="?lang=ta" data-l="ta">Tamil</a><a href="?lang=te" data-l="te">Telugu</a>
+      </nav>
     </div>
   </header>
 
   <section class="player" id="player" aria-label="A replay of one run of Kalaji, with an invented family">
 
-    <section class="ch">
+    <section class="ch" data-lang="kn">
       <div class="cap">
-        <span class="mono">1 of 10</span>
         <h2>Tell it once.</h2>
         <p>Send a voice note about someone. Here it is Ajji, a grandmother. Kalaji says what it heard and when it will remind you.</p>
         <p class="micro rec-only">Here the note went in as text. The live bot hears voice notes with Saaras.</p>
@@ -300,9 +305,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div></div>
     </section>
 
-    <section class="ch">
+    <section class="ch" data-lang="kn">
       <div class="cap">
-        <span class="mono">2 of 10</span>
         <h2>Into your calendar.</h2>
         <p>One tap gets you a calendar file. Open it and the checkup is in your own calendar.</p>
       </div>
@@ -316,9 +320,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div></div>
     </section>
 
-    <section class="ch">
+    <section class="ch" data-lang="kn">
       <div class="cap">
-        <span class="mono">3 of 10</span>
         <h2>One tap from a call.</h2>
         <p>Give it Ajji's number once. Kalaji cannot place the call. The button opens her WhatsApp chat.</p>
         <p class="micro">The number is a made-up example.</p>
@@ -329,9 +332,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div></div>
     </section>
 
-    <section class="ch">
+    <section class="ch" data-lang="kn">
       <div class="cap">
-        <span class="mono">4 of 10</span>
         <h2>On the day, it speaks.</h2>
         <p>Friday, 12:15 in Stockholm. That is 16:45 in India, after the ten o'clock checkup is over. The reminder is a voice note, with the question to ask.</p>
       </div>
@@ -356,9 +358,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div></div>
     </section>
 
-    <section class="ch">
+    <section class="ch" data-lang="kn">
       <div class="cap">
-        <span class="mono">5 of 10</span>
         <h2>Then it asks how it went.</h2>
         <p>Twenty-five minutes after you tap, it comes back. Answer in your own words. It keeps them for next time.</p>
       </div>
@@ -373,9 +374,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div></div>
     </section>
 
-    <section class="ch">
+    <section class="ch" data-lang="kn">
       <div class="cap">
-        <span class="mono">6 of 10</span>
         <h2>Many people in one breath.</h2>
         <p>One note, four people. Three get a reminder, the birthday every year. Thatha is fine, so he is noted, not nagged about.</p>
       </div>
@@ -396,9 +396,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div></div>
     </section>
 
-    <section class="ch">
+    <section class="ch" data-lang="kn">
       <div class="cap">
-        <span class="mono">7 of 10</span>
         <h2>Before the next call.</h2>
         <p>Tell it you are calling Ajji. It tells you what you heard last time.</p>
       </div>
@@ -416,9 +415,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div></div>
     </section>
 
-    <section class="ch">
+    <section class="ch" data-lang="kn">
       <div class="cap">
-        <span class="mono">8 of 10</span>
         <h2>Everyone, and the week.</h2>
         <p><code>/people</code> lists everyone it is keeping track of for you. <code>/week</code> says who you heard about and what is coming up.</p>
       </div>
@@ -450,38 +448,191 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div></div>
     </section>
 
-    <section class="ch">
+    <section class="ch" data-lang="hi">
       <div class="cap">
-        <span class="mono">9 of 10</span>
-        <h2>In your language.</h2>
-        <p>It listens in 22 Indian languages and English, and speaks in eleven of them. In the others a reminder arrives as text.</p>
+        <h2>Tell it once.</h2>
+        <p>A voice note in Hindi, with English mixed in the way people speak. Kalaji answers the same way.</p>
       </div>
-      <div class="cell"><div class="msgs fresh">
-        <div class="day" data-d="700">Other runs · other invented families</div>
-        <div class="m bot" data-d="4600" data-clip="reminder-hi">
-          <div class="vn clip"><button type="button" class="pl" data-play="reminder-hi" aria-label="Play the spoken reminder, in Hindi"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:19px"></i><i style="--h:13px"></i><i style="--h:6px"></i><i style="--h:16px"></i><i style="--h:20px"></i><i style="--h:8px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:10px"></i></span><span class="t"><span class="by">Bulbul · </span>Hindi · 0:04</span><audio controls preload="none" src="/clips/reminder-hi.mp3"></audio></div>
-          <b lang="hi">आज Dadi की eye appointment है।</b>
-          <blockquote lang="hi">Dadi, Doctor ने क्या कहा?</blockquote>
-          <small class="g">Dadi has her eye appointment today. What did the doctor say?</small>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="500">Thu 24 Dec, 11:30 · Stockholm</div>
+        <div class="m me" data-d="2800">
+          <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">0:04</span></div>
+          <div class="big" lang="hi">मम्मी का कल doctor के पास appointment है</div>
+          <small class="g">Mummy has a doctor's appointment tomorrow.</small>
         </div>
-        <div class="m bot" data-d="4500" data-clip="reminder-ta">
-          <div class="vn clip"><button type="button" class="pl" data-play="reminder-ta" aria-label="Play the spoken reminder, in Tamil"></button><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i></span><span class="t"><span class="by">Bulbul · </span>Tamil · 0:04</span><audio controls preload="none" src="/clips/reminder-ta.mp3"></audio></div>
-          <b lang="ta">இன்னைக்கு Appa-வோட eye checkup.</b>
-          <blockquote lang="ta">Appa, Eye checkup எப்படி போச்சு?</blockquote>
-          <small class="g">Appa's eye checkup is today. How did the eye checkup go?</small>
-        </div>
-        <div class="m bot" data-d="5200" data-clip="reminder-te">
-          <div class="vn clip"><button type="button" class="pl" data-play="reminder-te" aria-label="Play the spoken reminder, in Telugu"></button><span class="bars" aria-hidden="true"><i style="--h:6px"></i><i style="--h:14px"></i><i style="--h:20px"></i><i style="--h:11px"></i><i style="--h:17px"></i><i style="--h:8px"></i><i style="--h:19px"></i><i style="--h:12px"></i><i style="--h:15px"></i><i style="--h:7px"></i></span><span class="t"><span class="by">Bulbul · </span>Telugu · 0:04</span><audio controls preload="none" src="/clips/reminder-te.mp3"></audio></div>
-          <b lang="te">ఈరోజు Akka-ది job interview.</b>
-          <blockquote lang="te">Akka, ఇంటర్వ్యూ ఎలా జరిగింది?</blockquote>
-          <small class="g">Akka's job interview is today. How did the interview go?</small>
+        <div class="turn bot" data-d="5600">
+          <div class="m bot"><span lang="hi">Okay, समझ गई। मैं आपको remind कर दूँगी:<br>• <b>Mummy</b>: doctor के पास appointment · कल दोपहर 12:15 बजे</span><small class="g">Okay, got it. I'll remind you: Mummy, doctor's appointment, tomorrow at 12:15 in the afternoon.</small></div>
+          <div class="keys">
+            <div><span><span lang="hi">↩ Undo</span></span><span><span lang="hi">✎ Change</span></span></div>
+            <div><span><span lang="hi">📅 Calendar में add कर दीजिए</span><small class="g">Add to calendar</small></span></div>
+          </div>
         </div>
       </div></div>
     </section>
 
-    <section class="ch">
+    <section class="ch" data-lang="hi">
       <div class="cap">
-        <span class="mono">10 of 10</span>
+        <h2>On the day, it speaks.</h2>
+        <p>Friday, 12:15 in Stockholm. That is 16:45 in India. The reminder is a voice note in Hindi, with the question to ask.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="600">Fri 25 Dec, 12:15</div>
+        <div class="turn bot" data-d="7200" data-clip="reminder-hi2">
+          <div class="m bot">
+            <div class="vn clip"><button type="button" class="pl" data-play="reminder-hi2" aria-label="Play the spoken reminder, in Hindi"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t"><span class="by">Bulbul · </span>Hindi · 0:04</span><audio controls preload="none" src="/clips/reminder-hi2.mp3"></audio></div>
+            <b lang="hi">आज Mummy का doctor appointment है।</b><small class="g">Mummy's doctor appointment is today.</small>
+            <blockquote lang="hi">Mummy, Appointment कैसी रही?</blockquote><small class="g">Mummy, how was the appointment?</small>
+          </div>
+          <div class="keys">
+            <div><span class="tapped" id="k-call-hi"><span lang="hi">📞 अभी call कीजिए</span><small class="g">Call now</small></span><span><span lang="hi">💬 Message send कीजिए ↗</span><small class="g">Send a message</small></span></div>
+            <div><span><span lang="hi">बाद में</span><small class="g">Later</small></span><span><span lang="hi">Skip कर दीजिए</span><small class="g">Skip</small></span></div>
+          </div>
+        </div>
+        <div class="tap" data-d="900" data-press="k-call-hi">You tap <span lang="hi">📞 अभी call कीजिए</span></div>
+        <div class="m bot" data-d="5000"><span lang="hi">जाओ, mummy को call कर लो। मैं आपसे थोड़ी देर में पूछूँगी कि यह कैसा रहा।</span><small class="g">Go ahead and call Mummy. I'll ask you in a little while how it went.</small></div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="hi">
+      <div class="cap">
+        <h2>Then it asks how it went.</h2>
+        <p>Twenty-five minutes after you tap, it comes back. Answer in your own words. It keeps them for next time.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="600">Fri 25 Dec, 12:40</div>
+        <div class="turn bot" data-d="3200">
+          <div class="m bot"><b lang="hi">Mummy के साथ कैसा रहा?</b><small class="g">How did it go with Mummy?</small></div>
+          <div class="keys"><div><span><span lang="hi">👍 सब ठीक है</span><small class="g">All is well</small></span><span><span lang="hi">अभी तक कुछ नया नहीं है</span><small class="g">Nothing new yet</small></span></div></div>
+        </div>
+        <div class="m me" data-d="4200"><span lang="hi">सब ठीक है बोला doctor ने, अगले महीने फिर दिखाना है</span><small class="g">The doctor said all is fine. She has to go back next month.</small></div>
+        <div class="m bot" data-d="3200"><span lang="hi">Note कर लिया।</span><small class="g">Noted.</small></div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="ta">
+      <div class="cap">
+        <h2>Tell it once.</h2>
+        <p>A voice note in Tamil, with English mixed in the way people speak. Kalaji answers the same way.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="500">Thu 24 Dec, 11:30 · Stockholm</div>
+        <div class="m me" data-d="2800">
+          <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">0:04</span></div>
+          <div class="big" lang="ta">அப்பாவுக்கு நாளைக்கு eye checkup இருக்கு</div>
+          <small class="g">Appa has an eye checkup tomorrow.</small>
+        </div>
+        <div class="turn bot" data-d="5600">
+          <div class="m bot"><span lang="ta">சரி. உங்களுக்கு நான் remind பண்றேன்:<br>• <b>Appa</b>: eye checkup · நாளைக்கு மதியம் 12:15</span><small class="g">Okay. I'll remind you: Appa, eye checkup, tomorrow at 12:15 in the afternoon.</small></div>
+          <div class="keys">
+            <div><span><span lang="ta">↩ திரும்பப் போங்க</span><small class="g">Undo</small></span><span><span lang="ta">✎ Change பண்ணுங்க</span><small class="g">Change</small></span></div>
+            <div><span><span lang="ta">📅 Calendar-ல add பண்ணுங்க</span><small class="g">Add to calendar</small></span></div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="ta">
+      <div class="cap">
+        <h2>On the day, it speaks.</h2>
+        <p>Friday, 12:15 in Stockholm. That is 16:45 in India. The reminder is a voice note in Tamil, with the question to ask.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="600">Fri 25 Dec, 12:15</div>
+        <div class="turn bot" data-d="7200" data-clip="reminder-ta">
+          <div class="m bot">
+            <div class="vn clip"><button type="button" class="pl" data-play="reminder-ta" aria-label="Play the spoken reminder, in Tamil"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t"><span class="by">Bulbul · </span>Tamil · 0:04</span><audio controls preload="none" src="/clips/reminder-ta.mp3"></audio></div>
+            <b lang="ta">இன்னைக்கு Appa-வோட eye checkup.</b><small class="g">Appa's eye checkup is today.</small>
+            <blockquote lang="ta">Appa, Eye checkup எப்படி போச்சு?</blockquote><small class="g">Appa, how did the eye checkup go?</small>
+          </div>
+          <div class="keys">
+            <div><span class="tapped" id="k-call-ta"><span lang="ta">📞 இப்பவே call பண்ணுங்க</span><small class="g">Call now</small></span><span><span lang="ta">💬 Message அனுப்புங்க ↗</span><small class="g">Send a message</small></span></div>
+            <div><span><span lang="ta">அப்பறமா</span><small class="g">Later</small></span><span><span lang="ta">Skip பண்ணிடுங்க</span><small class="g">Skip</small></span></div>
+          </div>
+        </div>
+        <div class="tap" data-d="900" data-press="k-call-ta">You tap <span lang="ta">📞 இப்பவே call பண்ணுங்க</span></div>
+        <div class="m bot" data-d="5000"><span lang="ta">சரி, அப்பாவ call பண்ணுங்க. கொஞ்ச நேரம் கழிச்சு எப்படி போச்சுன்னு நான் கேக்கறேன்.</span><small class="g">Okay, call Appa. I'll ask how it went in a little while.</small></div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="ta">
+      <div class="cap">
+        <h2>Then it asks how it went.</h2>
+        <p>Twenty-five minutes after you tap, it comes back. Answer in your own words. It keeps them for next time.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="600">Fri 25 Dec, 12:40</div>
+        <div class="turn bot" data-d="3200">
+          <div class="m bot"><b lang="ta">Appa-கிட்ட எப்படி போச்சு?</b><small class="g">How did it go with Appa?</small></div>
+          <div class="keys"><div><span><span lang="ta">👍 எல்லாமே நல்லா இருக்கு</span><small class="g">All is well</small></span><span><span lang="ta">இன்னும் எதுவும் new இல்ல</span><small class="g">Nothing new yet</small></span></div></div>
+        </div>
+        <div class="m me" data-d="4200"><span lang="ta">எல்லாம் normal-ஆ இருக்குன்னு doctor சொன்னாங்களாம், ஆறு மாசம் கழிச்சு மறுபடியும் வரணுமாம்</span><small class="g">The doctor said everything is normal. He has to come back in six months.</small></div>
+        <div class="m bot" data-d="3200"><span lang="ta">சரி.</span><small class="g">Okay.</small></div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="te">
+      <div class="cap">
+        <h2>Tell it once.</h2>
+        <p>A voice note in Telugu, with English mixed in the way people speak. Kalaji answers the same way.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="500">Thu 24 Dec, 11:30 · Stockholm</div>
+        <div class="m me" data-d="2800">
+          <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">0:04</span></div>
+          <div class="big" lang="te">అక్కకి రేపు job interview ఉంది</div>
+          <small class="g">Akka has a job interview tomorrow.</small>
+        </div>
+        <div class="turn bot" data-d="5600">
+          <div class="m bot"><span lang="te">సరే. మీకు గుర్తు చేస్తాను:<br>• <b>Akka</b>: job interview · రేపు మధ్యాహ్నం 12:15</span><small class="g">Okay. I'll remind you: Akka, job interview, tomorrow at 12:15 in the afternoon.</small></div>
+          <div class="keys">
+            <div><span><span lang="te">↩ Undo చేయడం</span></span><span><span lang="te">✎ Change చేయండి</span><small class="g">Change</small></span></div>
+            <div><span><span lang="te">📅 Calendar-లో add చేయండి</span><small class="g">Add to calendar</small></span></div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="te">
+      <div class="cap">
+        <h2>On the day, it speaks.</h2>
+        <p>Friday, 12:15 in Stockholm. That is 16:45 in India. The reminder is a voice note in Telugu, with the question to ask.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="600">Fri 25 Dec, 12:15</div>
+        <div class="turn bot" data-d="7200" data-clip="reminder-te2">
+          <div class="m bot">
+            <div class="vn clip"><button type="button" class="pl" data-play="reminder-te2" aria-label="Play the spoken reminder, in Telugu"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t"><span class="by">Bulbul · </span>Telugu · 0:04</span><audio controls preload="none" src="/clips/reminder-te2.mp3"></audio></div>
+            <b lang="te">ఈరోజు Akka-ది job interview.</b><small class="g">Akka's job interview is today.</small>
+            <blockquote lang="te">Akka, Job interview ఎలా జరిగింది?</blockquote><small class="g">Akka, how did the job interview go?</small>
+          </div>
+          <div class="keys">
+            <div><span class="tapped" id="k-call-te"><span lang="te">📞 ఇప్పుడే call చేయండి</span><small class="g">Call now</small></span><span><span lang="te">💬 Message పంపండి ↗</span><small class="g">Send a message</small></span></div>
+            <div><span><span lang="te">తర్వాత</span><small class="g">Later</small></span><span><span lang="te">Skip చేయండి</span><small class="g">Skip</small></span></div>
+          </div>
+        </div>
+        <div class="tap" data-d="900" data-press="k-call-te">You tap <span lang="te">📞 ఇప్పుడే call చేయండి</span></div>
+        <div class="m bot" data-d="5000"><span lang="te">సరే, Akka-కి call చేయండి. ఇది ఎలా జరిగిందో కొద్దిసేపట్లో అడుగుతాను.</span><small class="g">Okay, call Akka. I'll ask how it went in a little while.</small></div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="te">
+      <div class="cap">
+        <h2>Then it asks how it went.</h2>
+        <p>Twenty-five minutes after you tap, it comes back. The result is not out yet, so Kalaji will ask again tomorrow.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="600">Fri 25 Dec, 12:40</div>
+        <div class="turn bot" data-d="3200">
+          <div class="m bot"><b lang="te">Akka-తో ఎలా జరిగింది?</b><small class="g">How did it go with Akka?</small></div>
+          <div class="keys"><div><span><span lang="te">👍 అంతా బాగుంది</span><small class="g">All is well</small></span><span><span lang="te">ఇంకా ఏమీ new లేదు</span><small class="g">Nothing new yet</small></span></div></div>
+        </div>
+        <div class="m me" data-d="4200"><span lang="te">interview బాగా జరిగిందంట, next week result చెప్తారంట</span><small class="g">The interview went well, she says. They will tell her the result next week.</small></div>
+        <div class="m bot" data-d="3200"><span lang="te">సరే, మళ్ళీ మీకు remind చేస్తాను.<br>⏰ Akka · రేపు ఉదయం 10:30</span><small class="g">Okay, I'll remind you again. Akka, tomorrow morning at 10:30.</small></div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="all">
+      <div class="cap">
         <h2>Try it.</h2>
         <p>The bot is open: a demo with an invented family first, then your own voice notes, a few a day.</p>
       </div>
@@ -496,17 +647,12 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 
   </section>
 
-  <section class="row about">
-    <span class="mono">About this replay</span>
-    <p>Every line here was sent by the bot's own code, running against the real Sarvam models. A test harness stood in for Telegram and for speech-to-text. The spoken clips were made afterwards with Bulbul, from the lines the run spoke. Some buttons and the opening setup are left out for length. The English under each line is the author's. Ajji is grandmother, Thatha is grandfather, Amma is mother, Appa is father. <a href="/">Back to the front page.</a></p>
-  </section>
-
   <div class="flag" role="img" aria-label="Yellow and red, the colours of the Karnataka flag"></div>
 </main>
 
 <footer>
   <span>Sarvam AI Year-End Hackathon</span>
-  <span>A replay of a real run of the bot · invented family · the bot's own words · Bulbul's voice</span>
+  <span>A replay of a real run of the bot · invented family · the bot's own words · Bulbul's voice · notes typed in for the recording</span>
 </footer>
 
 <script>
@@ -518,11 +664,20 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   root.classList.add("js");
 
   var player = document.getElementById("player");
+
+  // One language at a time: ?lang=hi keeps the Hindi chapters and the last one, which all share.
+  var lang = (/[?&]lang=(kn|hi|ta|te)\b/.exec(location.search) || [0, "kn"])[1];
+  Array.prototype.forEach.call(player.querySelectorAll(".ch[data-lang]"), function (ch) {
+    if (ch.dataset.lang !== lang && ch.dataset.lang !== "all") ch.parentNode.removeChild(ch);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".langs a"), function (a) { if (a.dataset.l === lang) a.setAttribute("aria-current", "page"); });
+  var whose = { hi: "Mummy", ta: "Appa", te: "Akka" }[lang];
+  if (whose) document.querySelector("h1.gloss").textContent = "One voice note about " + whose + ", and what Kalaji does with it.";
   var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
   var make = function (tag, cls, html) { var e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e; };
 
-  // The six clips are the bot's real voice. Their lengths in milliseconds, rounded up.
-  var CLIPS = { "reminder-kn": 3900, "briefing-kn": 5500, "week-kn": 8700, "reminder-hi": 3700, "reminder-ta": 3600, "reminder-te": 3600 };
+  // The clips are the bot's real voice. Their lengths in milliseconds, rounded up.
+  var CLIPS = { "reminder-kn": 3900, "briefing-kn": 5500, "week-kn": 8700, "reminder-hi": 3700, "reminder-ta": 3600, "reminder-te": 3600, "reminder-hi2": 4500, "reminder-te2": 4200 };
   // A fiftieth of a second of silence, played inside a tap so that later clips are allowed to start.
   var SILENCE = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
 
@@ -612,7 +767,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
         '<button type="button" class="again" id="rs">Restart</button>' +
         '<button type="button" class="again" id="snd">Turn sound on</button>' +
         '<span class="soon" id="soon" aria-live="polite"></span>'),
-      poster = make("div", "poster", '<span class="mono">A replay in ten short chapters</span>' +
+      poster = make("div", "poster", '<span class="mono">Under two minutes</span>' +
         '<button type="button" class="pill" id="go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8Z"/></svg>Play with sound</button>' +
         '<button type="button" class="again" id="go-quiet">Play without sound</button>');
   var capEls = [], chBtns = [];
@@ -624,7 +779,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
     capEls.push(cap); caps.appendChild(cap);
     if (msgs) reel.appendChild(msgs);
     var li = make("li", ""), b = make("button", "", '<span class="n">' + (i + 1) + '</span><span class="ti">' + chapters[i].title + "</span>");
-    b.type = "button";
+    b.type = "button"; b.title = chapters[i].title;
     b.addEventListener("click", function (e) { go(i); letGo(e); });
     li.appendChild(b); list.appendChild(li); chBtns.push(b);
   });
