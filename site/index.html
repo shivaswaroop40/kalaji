@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kalaji</title>
+<title>Kalaji · call home more</title>
+<meta property="og:title" content="Kalaji · call home more">
+<meta property="og:description" content="A Telegram bot for people who live away from their family. Send it a voice note the way you speak at home. It tells you what to ask, asks you how it went, and remembers the answer.">
+<meta property="og:image" content="https://kalaji.dev/logo-640.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23a82531%22/%3E%3Cpath d=%22M11 45C27 45 45 45 45 30C45 22 39 16 32 16C25 16 19 22 19 30C19 45 37 45 53 45%22 fill=%22none%22 stroke=%22%23fbf8f1%22 stroke-width=%225%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2211%22 cy=%2245%22 r=%226%22 fill=%22%23e8b931%22/%3E%3C/svg%3E">
-<meta name="description" content="Send one voice note about someone you care about. Kalaji tells you what to ask on the day, drafts the message, and checks back to hear how it went.">
+<meta name="description" content="A Telegram bot for people who live away from their family. Send it a voice note the way you speak at home. It tells you what to ask, asks you how it went, and remembers the answer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Kannada:wdth,wght@75..125,400..800&family=Anek+Devanagari:wdth,wght@75..125,400..800&family=Anek+Tamil:wdth,wght@75..125,400..800&family=Anek+Telugu:wdth,wght@75..125,400..800&family=Anek+Bangla:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
@@ -59,6 +62,7 @@ h1.ask{font-weight:800;font-stretch:125%;font-size:clamp(30px,9.4vw,112px);line-
 h1.ask span{line-height:inherit}
 h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;background:var(--red);vertical-align:-.04em;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
+.means{font-weight:600;font-stretch:108%;font-size:clamp(17px,1.7vw,21px);line-height:1.2;color:var(--soft);margin-top:-2px;padding-bottom:10px}
 
 /* hero: what it is on the left, the proof on the right */
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr}
@@ -67,22 +71,42 @@ h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;ba
 .hero .built{grid-area:2/1;align-self:end;border-top:1px solid var(--line);padding-top:24px;padding-bottom:28px}
 .hero #demo{grid-area:1/2/3/3;border-left:1px solid var(--line);background:var(--paper)}
 .gloss{font-weight:700;font-stretch:108%;font-size:clamp(23px,2.5vw,31px);line-height:1.18;color:var(--red-deep)}
-.sub{margin:16px 0 28px;color:var(--soft);max-width:30em}
+.sub{margin:10px 0 0;color:var(--soft);font-size:16.5px;line-height:1.4;max-width:30em}
 .sub q{color:var(--ink);quotes:"“" "”"}
 .act{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
 .pill{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:14px 26px;border-radius:999px;font-weight:700;font-size:17.5px;text-decoration:none;border:1px solid var(--press);background:var(--press);color:#fff}
 .pill:hover{filter:brightness(.9)}
 .pill svg{width:18px;height:18px;fill:currentColor}
-.micro{font-family:var(--mono);font-size:12.5px;color:var(--soft);margin-top:14px}
+.micro{font-family:var(--mono);font-size:12.5px;color:var(--soft);margin-top:12px}
 .scan{display:flex;gap:12px;align-items:center;font-family:var(--mono);font-size:12px;color:var(--soft);max-width:230px}
 .scan .code{background:var(--qr-bg);padding:7px;line-height:0;border:1px solid var(--line)}
 .scan .code svg{display:block;width:84px;height:84px}
-.zone{margin-top:30px;padding-top:18px;border-top:1px solid var(--line);font-size:16px;color:var(--ink);max-width:30em}
+.zone{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);font-size:16px;color:var(--ink);max-width:30em}
 .zone b{color:var(--red-deep)}
 
+/* what it keeps: three moments on one thread */
+.kept{margin:18px 0 22px;padding-left:24px;display:grid;gap:9px;max-width:420px}
+.kept .beat:not(:last-child)::after{content:"";position:absolute;left:-19px;top:14px;bottom:-11px;width:1.5px;background:var(--red)}
+.kept .beat{position:relative;display:flex;flex-direction:column;gap:5px}
+.kept .beat::before{content:"";position:absolute;left:-24px;top:2px;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--red);background:var(--sheet);box-sizing:border-box}
+.kept .beat.y::before{background:var(--yellow)}
+.kept .beat.r::before{background:var(--red)}
+.kept .day{align-self:flex-start;margin:0}
+.kept .m{padding:5px 12px;font-size:15.5px;max-width:100%}
+.built .why{margin:8px 0 14px;font-size:16.5px;max-width:30em}
+.kept .duo{display:flex;flex-wrap:wrap;gap:5px 6px}
+.kept .m small{font-size:12.5px;line-height:1.3;margin-top:1px}
+.kept .m .bars{display:inline-flex;flex:none;gap:2.5px;height:16px;vertical-align:-3px;margin-right:7px}
+.kept mark{display:inline-block;margin-left:5px;padding:0 9px;border:1px solid var(--line);border-radius:10px 10px 3px 10px;background:var(--yellow-soft);color:inherit}
+.kept.run mark{background:transparent;border-color:transparent}
+.kept.run .on mark{background:var(--yellow-soft);border-color:var(--line);transition:background .7s ease .7s,border-color .7s ease .7s}
+.kept.run .beat{opacity:0;transform:translateY(8px)}
+.kept.run .beat.on{opacity:1;transform:none;transition:opacity .6s ease,transform .6s ease}
+.watch{display:inline-block;margin-top:6px;padding:8px 0;font-weight:700;color:var(--red-deep);text-underline-offset:4px}
+
 /* the conversation */
-.who{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--red);max-width:420px;margin:0 auto 18px}
-.who button{font:inherit;font-weight:600;font-size:15.5px;padding:9px 8px;background:var(--sheet);border:0;border-left:1px solid var(--red);color:var(--red-deep);cursor:pointer;line-height:1.2}
+.who{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--red);max-width:460px;margin:0 auto 18px}
+.who button{font:inherit;font-weight:600;font-size:15.5px;padding:12px 8px;background:var(--sheet);border:0;border-left:1px solid var(--red);color:var(--red-deep);cursor:pointer;line-height:1.2}
 .who button:first-child{border-left:0}
 .who button small{display:block;font-family:var(--mono);font-size:11.5px;font-weight:400;color:var(--soft)}
 .who button[aria-selected="true"]{background:var(--yellow);color:var(--on-yellow)}
@@ -110,7 +134,7 @@ h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;ba
 .hear.playing i::after{border:0;width:12px;height:14px;margin:0;background:linear-gradient(90deg,#fff 0 4px,transparent 4px 8px,#fff 8px)}
 .hear small{font-family:var(--mono);font-weight:400;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
 .keys{display:flex;gap:6px;flex-wrap:wrap;align-self:flex-start}
-.keys span{padding:5px 11px;border:1px dashed var(--soft);border-radius:999px;font-size:13.5px;color:var(--soft)}
+.keys span{padding:5px 11px;border:1px solid var(--line);background:var(--sheet);border-radius:999px;font-size:13.5px;color:var(--soft)}
 .again{display:block;margin:16px auto 0;font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--soft);background:none;border:0;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
 .play .m,.play .day,.play .keys{opacity:0;transform:translateY(8px)}
 .play .on{opacity:1;transform:none;transition:opacity .45s ease,transform .45s ease}
@@ -119,7 +143,7 @@ h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;ba
 .versus{display:grid;grid-template-columns:1fr 1fr}
 .versus > div{padding:30px 32px 32px}
 .versus > div + div{border-left:1px solid var(--line);background:var(--yellow-soft)}
-.versus h3{font-size:24px;line-height:1.2;margin-top:8px;max-width:17em}
+.versus h3{font-size:24px;line-height:1.2;max-width:17em}
 .versus svg{display:block;width:100%;max-width:440px;height:auto;margin-top:20px;overflow:visible}
 .versus svg path,.versus svg line{fill:none;stroke:var(--red);stroke-width:1.5;stroke-linecap:round}
 .versus svg .fade{stroke-dasharray:3 6;opacity:.5}
@@ -150,17 +174,24 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 @media (max-width:860px){
   body{padding:10px}
   .bar > *{padding:11px 18px}
-  .bar .name small{display:none}
+  .bar .name{gap:9px}
+  .bar .name small span{display:none}
+  @media (max-width:380px){.bar .name small{display:none}}
   .ask-row{padding:16px 18px 6px}
   .hero,.versus,.row,.end{grid-template-columns:1fr}
   .hero > div,.versus > div,.row > *,.end > div{padding:24px 18px}
-  .hero{display:block}
-  .hero #demo{border-left:0;border-top:1px solid var(--line)}
+  .sheet{display:flex;flex-direction:column}
+  .hero{display:contents}
+  .hero > div{border-bottom:1px solid var(--line)}
+  .versus{order:1}.hero #demo{order:2}.hero .built{order:3;border-top:0}.row{order:4}.end{order:5}.flag{order:6}
+  .hero #demo{border-left:0}
   .versus > div + div,.row > :last-child{border-left:0;border-top:1px solid var(--line)}
   .row > :first-child{padding-bottom:0}
   .row > :last-child{border-top:0;padding-top:8px}
   .scan,.end .qr{display:none}
   .pill{width:100%}
+  .watch{display:block;text-align:center}
+  .micro{text-align:center}
   .jobs li{grid-template-columns:1fr;gap:0}
 }
 @media (prefers-reduced-motion:reduce){
@@ -173,82 +204,120 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 
 <main class="sheet">
   <div class="bar">
-    <a class="name" href="#top"><svg class="mark" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#a82531"/><path d="M11 45C27 45 45 45 45 30C45 22 39 16 32 16C25 16 19 22 19 30C19 45 37 45 53 45" fill="none" stroke="#fbf8f1" stroke-width="5" stroke-linecap="round"/><circle cx="11" cy="45" r="6" fill="#e8b931"/></svg><span lang="kn">ಕಾಳಜಿ</span><small>Kalaji · Kannada for care</small></a>
-    <a class="go" href="https://t.me/kalaji_sarvam_bot?start=demo">Try the demo</a>
+    <a class="name" href="#top"><svg class="mark" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#a82531"/><path d="M11 45C27 45 45 45 45 30C45 22 39 16 32 16C25 16 19 22 19 30C19 45 37 45 53 45" fill="none" stroke="#fbf8f1" stroke-width="5" stroke-linecap="round"/><circle cx="11" cy="45" r="6" fill="#e8b931"/></svg><span lang="kn">ಕಾಳಜಿ</span><small>Kalaji<span> · Kannada for care</span></small></a>
+    <a class="go" href="https://t.me/kalaji_sarvam_bot?start=demo">Try it</a>
   </div>
 
   <div class="ask-row" id="top">
     <h1 class="ask" aria-label="How did it go?"><span id="typed" lang="kn">ಹೇಗಾಯ್ತು?</span><span class="caret" aria-hidden="true"></span></h1>
+    <p class="means" aria-hidden="true">How did it go?</p>
   </div>
 
   <header class="hero">
     <div class="pitch">
-      <p class="gloss">How did it go? Kalaji reminds you to ask the people you care about.</p>
-      <p class="sub">Send one voice note, like <q>Amma's test results come Thursday.</q> On Thursday Kalaji tells you what to ask, drafts the message in your language, and comes back to hear how it went.</p>
+      <p class="gloss">Call home more. Kalaji tells you what to ask, and remembers the answer.</p>
+      <p class="sub">For anyone who lives away from family. Speak to it the way you speak at home, in 22 Indian languages with English mixed in.</p>
+      <div class="kept" id="kept" role="img" aria-label="An invented example. On Sunday, after a call home, you say in Kannada and English that Amma's test results come on Thursday. On Thursday Kalaji tells you to ask Amma what the results said, then asks you how it went, and you answer: all normal, they said. Before the next call home you say: calling Amma. Kalaji answers aloud: last time, all normal.">
+        <div class="beat y" data-at="300"><span class="day">Sunday · after the call home</span>
+          <div class="m me"><span class="bars" aria-hidden="true"><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:16px"></i><i style="--h:9px"></i></span><span lang="kn">ಅಮ್ಮನ test results Thursday ಬರುತ್ತೆ.</span><small>Amma's test results come Thursday.</small></div></div>
+        <div class="beat" data-at="1300"><span class="day">Thursday · Kalaji</span>
+          <div class="duo"><div class="m bot">Ask Amma what the results said.</div>
+          <div class="m bot"><span lang="kn">ಹೇಗಾಯ್ತು?</span> How did it go?</div></div>
+          <div class="m me" lang="kn">ಎಲ್ಲಾ normal ಅಂತೆ.</div></div>
+        <div class="beat r" data-at="2400"><span class="day">Before the next call home</span>
+          <div class="m me">calling Amma</div>
+          <div class="m bot"><span class="bars" aria-hidden="true"><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i><i style="--h:16px"></i></span>Last time <mark lang="kn">ಎಲ್ಲಾ normal ಅಂತೆ.</mark></div></div>
+      </div>
       <div class="act">
-        <a class="pill" href="https://t.me/kalaji_sarvam_bot?start=demo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11.5 21 3l-3.2 17-5.6-4.3-2.9 2.8.4-5L18 6.5 7.3 12.9Z"/></svg>Try the demo in Telegram</a>
+        <a class="pill" href="https://t.me/kalaji_sarvam_bot?start=demo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11.5 21 3l-3.2 17-5.6-4.3-2.9 2.8.4-5L18 6.5 7.3 12.9Z"/></svg>Try it in Telegram</a>
         <div class="scan"><div class="code" id="qr-top"></div><span>or scan to open on your phone</span></div>
       </div>
-      <p class="micro">Opens in Telegram · one-minute demo · no sign-up</p>
-      <p class="zone"><b>Across town or across time zones.</b> Kalaji picks an hour when you are both awake.</p>
+      <p class="micro">Free · a few notes a day · no sign-up</p>
+      <a class="watch" href="/demo">No Telegram? Watch it here</a>
     </div>
 
-    <div id="demo" role="group" aria-label="Example conversations with Kalaji, using invented people">
-      <div class="who" role="tablist" aria-label="Pick an example">
-        <button type="button" role="tab" aria-selected="true" data-show="0">A parent<small>Kannada</small></button>
-        <button type="button" role="tab" aria-selected="false" data-show="1">A friend<small>Hindi</small></button>
-        <button type="button" role="tab" aria-selected="false" data-show="2">A colleague<small>English</small></button>
+    <div id="demo" role="group" aria-label="Example conversations with Kalaji, using an invented family">
+      <div class="who" role="tablist" aria-label="Pick a language">
+        <button type="button" role="tab" aria-selected="true" data-show="0">Kannada</button>
+        <button type="button" role="tab" aria-selected="false" data-show="1">Hindi</button>
+        <button type="button" role="tab" aria-selected="false" data-show="2">Tamil</button>
+        <button type="button" role="tab" aria-selected="false" data-show="3">Telugu</button>
       </div>
       <div class="scenes">
         <div class="msgs" data-scene="0">
-          <div class="day" data-at="0">Monday · you</div>
+          <div class="day" data-at="0">Sunday · you</div>
           <div class="m me" data-at="300">
             <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i><i style="--h:8px"></i><i style="--h:18px"></i></span><span class="t">0:06</span></div>
             <div class="big" lang="kn">ಅಮ್ಮನ test results Thursday ಬರುತ್ತೆ.</div>
           </div>
-          <div class="m bot" data-at="1500"><b>Amma · test results · Thursday</b><small>Saved. I'll remind you on the day and the day after.</small></div>
+          <div class="m bot" data-at="1500"><b>Amma · test results · Thursday</b><small>Saved for Thursday.</small></div>
           <div class="day" data-at="2700">Thursday · Kalaji</div>
           <div class="m bot" data-at="3300">
-            <button type="button" class="hear" id="play" aria-label="Play the real spoken Kannada briefing, five seconds"><i></i><span>Hear the real briefing<br><small>Bulbul · Kannada · 5 seconds</small></span></button>
+            <button type="button" class="hear" id="play" data-clip="briefing.mp3" aria-label="Play the real spoken Kannada briefing, five seconds"><i></i><span>Hear what Kalaji says<br><small>Kannada · 5 seconds</small></span></button>
           </div>
-          <div class="m bot" data-at="4400"><div class="re">Replying to your voice note</div><b>Amma's test results are due today.</b><br>Ask · What did the results say?<br><small>Or send this:</small><span class="big" lang="kn">ಅಮ್ಮ, test results ಏನಂತ ಬಂತು?</span></div>
-          <div class="keys" data-at="5300"><span>I'm calling Amma</span><span>Message</span></div>
+          <div class="m bot" data-at="4400"><div class="re">Replying to your voice note</div><b>Amma's test results are due today.</b><br>Ask · What did the results say?<br><small>Or send this on WhatsApp:</small><span class="big" lang="kn">ಅಮ್ಮ, test results ಏನಂತ ಬಂತು?</span></div>
+          <div class="keys" data-at="5300"><span>Call now</span><span>Send a message</span></div>
           <div class="day" data-at="6500">Later that day</div>
           <div class="m bot" data-at="7000"><b lang="kn">ಹೇಗಾಯ್ತು?</b> How did it go with Amma?</div>
-          <div class="m me" data-at="8200"><div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i></span><span class="t">0:08</span></div></div>
-          <div class="m bot" data-at="9300">You spoke to Amma. The results were normal. <span class="ok">✓ Closed</span></div>
+          <div class="m me" data-at="8200"><div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i></span><span class="t">0:08</span></div><div class="big" lang="kn">ಎಲ್ಲಾ normal ಅಂತೆ.</div><small>All normal, they said.</small></div>
+          <div class="m bot" data-at="9300"><span lang="kn">ಸರಿ, ನೆನಪಿಟ್ಟುಕೊಂಡೆ.</span><small>Okay, I'll remember that.</small></div>
         </div>
 
         <div class="msgs off" data-scene="1">
-          <div class="day" data-at="0">Tuesday · you</div>
+          <div class="day" data-at="0">This morning · you</div>
           <div class="m me" data-at="300">
             <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:19px"></i><i style="--h:13px"></i><i style="--h:6px"></i><i style="--h:16px"></i><i style="--h:20px"></i><i style="--h:8px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:10px"></i></span><span class="t">0:05</span></div>
-            <div class="big" lang="hi">Karan का Friday को interview है।</div>
+            <div class="big" lang="hi">दादी का आज eye appointment है, देखना है doctor क्या कहते हैं।</div><small>Dadi has her eye appointment today. Let’s see what the doctor says.</small>
           </div>
-          <div class="m bot" data-at="1500"><b>Karan · interview · Friday</b><small>Saved. I'll remind you on the day and a week on.</small></div>
-          <div class="day" data-at="2700">Friday evening · Kalaji</div>
-          <div class="m bot" data-at="3300"><div class="re">Replying to your voice note</div><b>Karan's interview was today.</b><br>Ask · How did the interview go?<br><small>Or send this:</small><span class="big" lang="hi">Karan, interview कैसा रहा?</span></div>
-          <div class="keys" data-at="4300"><span>I'm calling Karan</span><span>Message</span></div>
-          <div class="day" data-at="5500">Later that evening</div>
-          <div class="m bot" data-at="6000"><b lang="hi">कैसा रहा?</b> How did it go with Karan?</div>
-          <div class="m me" data-at="7200">Went well, second round is next week.</div>
-          <div class="m bot" data-at="8300">Good news. There's a second round next week, so I'll ask you again then.</div>
+          <div class="m bot" data-at="1500"><b>Dadi · eye appointment · today</b><small>Saved for this afternoon.</small></div>
+          <div class="day" data-at="2700">This afternoon · Kalaji</div>
+          <div class="m bot" data-at="3300">
+            <button type="button" class="hear" data-clip="clips/reminder-hi.mp3" aria-label="Play the real spoken Hindi reminder, four seconds"><i></i><span>Hear what Kalaji says<br><small>Hindi · 4 seconds</small></span></button>
+          </div>
+          <div class="m bot" data-at="4400"><div class="re">Replying to your voice note</div><b lang="hi">आज Dadi की eye appointment है।</b><small>Dadi has her eye appointment today.</small><small>Or send this on WhatsApp:</small><span class="big" lang="hi">Dadi, Doctor ने क्या कहा?</span><small>Dadi, what did the doctor say?</small></div>
+          <div class="keys" data-at="5300"><span>Call now</span><span>Send a message</span></div>
+          <div class="day" data-at="6500">Later that day</div>
+          <div class="m bot" data-at="7000"><b lang="hi">Dadi के साथ कैसा रहा?</b><small>How did it go with Dadi?</small></div>
+          <div class="m me" data-at="8200"><div class="big" lang="hi">सब ठीक है, doctor ने कहा आँख ठीक हो रही है</div><small>All fine. The doctor said the eye is healing.</small></div>
+          <div class="m bot" data-at="9300"><span lang="hi">Note कर लिया।</span><small>Noted.</small></div>
         </div>
 
         <div class="msgs off" data-scene="2">
-          <div class="day" data-at="0">Friday · you</div>
+          <div class="day" data-at="0">Monday · you</div>
           <div class="m me" data-at="300">
-            <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:6px"></i><i style="--h:14px"></i><i style="--h:20px"></i><i style="--h:11px"></i><i style="--h:17px"></i><i style="--h:8px"></i><i style="--h:19px"></i><i style="--h:12px"></i><i style="--h:15px"></i><i style="--h:7px"></i></span><span class="t">0:07</span></div>
-            <div class="big">Priya is back on Monday after her surgery.</div>
+            <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:19px"></i><i style="--h:13px"></i><i style="--h:6px"></i><i style="--h:16px"></i><i style="--h:20px"></i><i style="--h:8px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:10px"></i></span><span class="t">0:05</span></div>
+            <div class="big" lang="ta">அப்பாவுக்கு நாளைக்கு eye checkup இருக்கு</div><small>Appa has an eye checkup tomorrow.</small>
           </div>
-          <div class="m bot" data-at="1500"><b>Priya · first day back · Monday</b><small>Saved. I'll remind you on the day and a week on.</small></div>
-          <div class="day" data-at="2700">Monday morning · Kalaji</div>
-          <div class="m bot" data-at="3300"><div class="re">Replying to your voice note</div><b>Priya is back today.</b><br>Ask · How are you feeling?<br><small>Or send this:</small><span class="big">Priya, good to have you back. How are you feeling?</span></div>
-          <div class="keys" data-at="4300"><span>I'm calling Priya</span><span>Message</span></div>
-          <div class="day" data-at="5500">That afternoon</div>
-          <div class="m bot" data-at="6000">How did it go with Priya?</div>
-          <div class="m me" data-at="7200">She's doing fine, a bit tired.</div>
-          <div class="m bot" data-at="8300">Noted. I'll check with you once more next Monday. </div>
+          <div class="m bot" data-at="1500"><b>Appa · eye checkup · tomorrow</b><small>Saved for tomorrow.</small></div>
+          <div class="day" data-at="2700">Tuesday · Kalaji</div>
+          <div class="m bot" data-at="3300">
+            <button type="button" class="hear" data-clip="clips/reminder-ta.mp3" aria-label="Play the real spoken Tamil reminder, four seconds"><i></i><span>Hear what Kalaji says<br><small>Tamil · 4 seconds</small></span></button>
+          </div>
+          <div class="m bot" data-at="4400"><div class="re">Replying to your voice note</div><b lang="ta">இன்னைக்கு Appa-வோட eye checkup.</b><small>Appa’s eye checkup is today.</small><small>Or send this on WhatsApp:</small><span class="big" lang="ta">Appa, Eye checkup எப்படி போச்சு?</span><small>Appa, how did the eye checkup go?</small></div>
+          <div class="keys" data-at="5300"><span>Call now</span><span>Send a message</span></div>
+          <div class="day" data-at="6500">Later that day</div>
+          <div class="m bot" data-at="7000"><b lang="ta">Appa-கிட்ட எப்படி போச்சு?</b><small>How did it go with Appa?</small></div>
+          <div class="m me" data-at="8200"><div class="big" lang="ta">எல்லாம் normal-ஆ இருக்குன்னு doctor சொன்னாங்களாம், ஆறு மாசம் கழிச்சு மறுபடியும் வரணுமாம்</div><small>The doctor said everything is normal. He has to come back in six months.</small></div>
+          <div class="m bot" data-at="9300"><span lang="ta">சரி.</span><small>Okay.</small></div>
+        </div>
+
+        <div class="msgs off" data-scene="3">
+          <div class="day" data-at="0">Thursday · you</div>
+          <div class="m me" data-at="300">
+            <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:19px"></i><i style="--h:13px"></i><i style="--h:6px"></i><i style="--h:16px"></i><i style="--h:20px"></i><i style="--h:8px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:10px"></i></span><span class="t">0:05</span></div>
+            <div class="big" lang="te">అక్కకి రేపు job interview ఉంది</div><small>Akka has a job interview tomorrow.</small>
+          </div>
+          <div class="m bot" data-at="1500"><b>Akka · job interview · tomorrow</b><small>Saved for tomorrow.</small></div>
+          <div class="day" data-at="2700">Friday · Kalaji</div>
+          <div class="m bot" data-at="3300">
+            <button type="button" class="hear" data-clip="clips/reminder-te.mp3" aria-label="Play the real spoken Telugu reminder, four seconds"><i></i><span>Hear what Kalaji says<br><small>Telugu · 4 seconds</small></span></button>
+          </div>
+          <div class="m bot" data-at="4400"><div class="re">Replying to your voice note</div><b lang="te">ఈరోజు Akka-ది job interview.</b><small>Akka’s job interview is today.</small><small>Or send this on WhatsApp:</small><span class="big" lang="te">Akka, ఇంటర్వ్యూ ఎలా జరిగింది?</span><small>Akka, how did the interview go?</small></div>
+          <div class="keys" data-at="5300"><span>Call now</span><span>Send a message</span></div>
+          <div class="day" data-at="6500">Later that day</div>
+          <div class="m bot" data-at="7000"><b lang="te">Akka గారితో ఎలా జరిగింది?</b><small>How did it go with Akka?</small></div>
+          <div class="m me" data-at="8200"><div class="big" lang="te">interview బాగా జరిగిందంట, next week result చెప్తారంట</div><small>The interview went well, she says. They will tell her the result next week.</small></div>
+          <div class="m bot" data-at="9300"><span lang="te">సరే, మళ్ళీ మీకు remind చేస్తాను.</span><small>Okay, I’ll remind you again.</small></div>
         </div>
       </div>
       <button type="button" class="again" id="again">Play again</button>
@@ -257,10 +326,11 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 
     <div class="built" id="sarvam">
       <span class="mono">Built on Sarvam</span>
+      <p class="why">A sentence at home is half Kannada, half English. Sarvam's models take it as it is spoken.</p>
       <ul class="jobs">
-      <li><code>saaras:v4</code><span>Transcribes Kannada and English spoken in the same sentence.</span></li>
+      <li><code>saaras:v4</code><span>Transcribes 22 Indian languages, with English mixed into the same sentence.</span></li>
       <li><code>sarvam-105b</code><span>Pulls out who it is about, what is happening and when.</span></li>
-      <li><code>sarvam-prism</code><span>Scores whether it needs a follow-up, so “Thatha is fine” is never saved.</span></li>
+      <li><code>sarvam-prism</code><span>Scores whether it needs a follow-up, so “Thatha is fine” is noted, with no follow-up.</span></li>
       <li><code>mayura:v1</code><span>Writes the question in the language you spoke.</span></li>
       <li><code>bulbul:v3</code><span>Speaks the briefing, in eleven languages.</span></li>
       </ul>
@@ -269,34 +339,38 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 
   <section class="versus">
     <div>
-      <span class="mono">A reminder</span>
-      <h3>Rings once. Then it's on you.</h3>
+      <h3>A reminder rings once. Then it's on you.</h3>
       <svg viewBox="0 0 440 84" aria-hidden="true">
         <line x1="10" y1="34" x2="150" y2="34"/><line class="fade" x1="150" y1="34" x2="430" y2="34"/>
         <circle cx="150" cy="34" r="9"/>
-        <text x="150" y="70" text-anchor="middle">Thu 12:00</text><text x="310" y="70" text-anchor="middle">nothing</text>
+        <text x="150" y="70" text-anchor="middle">rings</text><text x="310" y="70" text-anchor="middle">nothing</text>
       </svg>
     </div>
     <div>
-      <span class="mono">Kalaji</span>
-      <h3>Tells you what to ask. Writes the message. Comes back to hear how it went.</h3>
+      <h3>Kalaji tells you what to ask, then asks you how it went.</h3>
       <svg viewBox="0 0 440 84" aria-hidden="true">
         <path d="M10 34 H350 C372 34 376 12 394 12 C418 12 418 56 394 56 C376 56 372 34 350 34"/>
         <circle class="y" cx="40" cy="34" r="9"/><circle cx="160" cy="34" r="9"/><circle cx="255" cy="34" r="9"/><circle class="r" cx="350" cy="34" r="9"/>
-        <text x="40" y="70" text-anchor="middle">you say it</text><text x="160" y="70" text-anchor="middle">reminds</text><text x="255" y="70" text-anchor="middle">drafts</text><text x="350" y="70" text-anchor="middle">asks you</text>
+        <text x="40" y="70" text-anchor="middle">you say it</text><text x="160" y="70" text-anchor="middle">what to ask</text><text x="255" y="70" text-anchor="middle">asks you</text><text x="350" y="70" text-anchor="middle">next call</text>
       </svg>
+      <p class="zone"><b>Another city or another country.</b> Kalaji picks an hour when you are both awake.</p>
     </div>
   </section>
 
   <section class="row">
+    <span class="mono">Why I built it</span>
+    <p>I live in Stockholm. My family is in India, and we speak Kannada with English mixed in. Kalaji is built for calls like ours.</p>
+  </section>
+
+  <section class="row">
     <span class="mono">Privacy</span>
-    <p>The public bot runs a demo with an invented family, and stores nothing about real people. To use Kalaji with your own family you run your own copy, which answers only you: <a href="https://github.com/shivaswaroop40/kalaji">the code is on GitHub</a>. In your copy the audio of a voice note is dropped once it has been turned into text, Undo removes anything saved, and Kalaji never messages anyone but you. Your words are processed by Sarvam, an Indian AI company, and are not end-to-end encrypted the way WhatsApp is.</p>
+    <p>Kalaji keeps what you tell it as text: a name, what is happening, the day, and what you said afterwards. The audio of a voice note is dropped once it has been turned into text. <code>/forget</code> deletes all of it, and Kalaji never messages anyone but you. Your words are processed by Sarvam, an Indian AI company, and kept on Cloudflare. They are not end-to-end encrypted the way WhatsApp is. It runs on one person's hackathon credits, so there is a limit of a few notes a day. To run a copy of your own, <a href="https://github.com/shivaswaroop40/kalaji">the code is on GitHub</a>.</p>
   </section>
 
   <section class="end">
     <div>
-      <h2>Who is on your mind today?</h2>
-      <a class="pill" style="width:auto" href="https://t.me/kalaji_sarvam_bot?start=demo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11.5 21 3l-3.2 17-5.6-4.3-2.9 2.8.4-5L18 6.5 7.3 12.9Z"/></svg>Try the demo in Telegram</a>
+      <h2>Who at home is on your mind?</h2>
+      <a class="pill" style="width:auto" href="https://t.me/kalaji_sarvam_bot?start=demo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11.5 21 3l-3.2 17-5.6-4.3-2.9 2.8.4-5L18 6.5 7.3 12.9Z"/></svg>Try it in Telegram</a>
     </div>
     <div class="qr"><div class="code" id="qr-end"></div><span class="mono">Scan with your phone</span></div>
   </section>
@@ -319,7 +393,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   // The headline asks the question in the visitor's own language first, then
   // types it in the others. It runs twice round, pauses when out of sight,
   // and comes to rest where it began. Indian scripts are typed a syllable at a time.
-  var phrases = [["kn", "ಹೇಗಾಯ್ತು?"], ["hi", "कैसा रहा?"], ["ta", "எப்படி போச்சு?"], ["te", "ఎలా జరిగింది?"], ["bn", "কেমন হলো?"], ["en", "How did it go?"]];
+  var phrases = [["kn", "ಹೇಗಾಯ್ತು?"], ["hi", "कैसा रहा?"], ["ta", "எப்படி போச்சு?"], ["te", "ఎలా జరిగింది?"], ["bn", "কেমন হলো?"]];
   var mine = 0;
   (navigator.languages || [navigator.language || ""]).some(function (l) {
     var code = String(l).slice(0, 2).toLowerCase();
@@ -344,19 +418,26 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
     typed.lang = phrases[i][0];
     typed.textContent = parts.slice(0, n).join("");
     if (n < parts.length) return wait(function () { write(i, parts, n + 1); }, 110);
-    if (i === mine && turns >= 2) return;
-    wait(function () { erase(i, parts, parts.length - 1); }, 2200);
+    if (i === mine && turns >= 1) return;
+    wait(function () { erase(i, parts, parts.length - 1); }, 3600);
   }
   if (!still) {
     if (window.IntersectionObserver) new IntersectionObserver(function (e) { seen = e[0].isIntersecting; }).observe(askRow);
     var first = pieces(phrases[mine][1]);
-    wait(function () { erase(mine, first, first.length - 1); }, 2800);
+    wait(function () { erase(mine, first, first.length - 1); }, 7000);
+  }
+
+  // The three moments arrive one after another, once, and stay.
+  var kept = document.getElementById("kept");
+  if (!still) {
+    kept.classList.add("run");
+    Array.prototype.forEach.call(kept.querySelectorAll("[data-at]"), function (b) { setTimeout(function () { b.classList.add("on"); }, Number(b.dataset.at)); });
   }
 
   // The conversation plays when it comes into view. Everything is visible if this does not run.
   var demo = document.getElementById("demo"), scenes = Array.prototype.slice.call(demo.querySelectorAll(".msgs")),
       tabs = Array.prototype.slice.call(demo.querySelectorAll(".who button")), timers = [], current = 0,
-      audio = document.getElementById("briefing"), btn = document.getElementById("play");
+      audio = document.getElementById("briefing"), hears = Array.prototype.slice.call(demo.querySelectorAll(".hear")), heard = null;
   function show(n, animate) {
     timers.forEach(clearTimeout); timers = []; current = n; audio.pause();
     scenes.forEach(function (sc, i) { sc.classList.toggle("off", i !== n); sc.classList.remove("play"); });
@@ -365,13 +446,14 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
     var parts = Array.prototype.slice.call(scenes[n].querySelectorAll("[data-at]"));
     parts.forEach(function (p) { p.classList.remove("on"); });
     scenes[n].classList.add("play");
-    parts.forEach(function (p) { timers.push(setTimeout(function () { p.classList.add("on"); }, Number(p.dataset.at))); });
+    parts.forEach(function (p) { timers.push(setTimeout(function () { p.classList.add("on"); }, Number(p.dataset.at) / 2)); });
   }
   tabs.forEach(function (t) { t.addEventListener("click", function () { show(Number(t.dataset.show), !still); }); });
   document.getElementById("again").addEventListener("click", function () { show(current, !still); });
-  var start = phrases[mine][0] === "hi" ? 1 : 0;
+  // Open on the visitor's own language when it is one of the four.
+  var start = Math.max(0, ["kn", "hi", "ta", "te"].indexOf(phrases[mine][0]));
   show(start, false);
-  if (!still && window.IntersectionObserver) {
+  if (!still && window.IntersectionObserver && window.matchMedia("(min-width:861px)").matches) {
     var once = new IntersectionObserver(function (e) {
       if (e[0].isIntersecting) { once.disconnect(); show(start, true); }
     }, { threshold: 0.35 });
@@ -379,8 +461,14 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   }
 
   // The spoken briefing is real output from the bot's voice.
-  btn.addEventListener("click", function () { if (audio.paused) audio.play(); else audio.pause(); });
-  ["play", "pause", "ended"].forEach(function (e) { audio.addEventListener(e, function () { btn.classList.toggle("playing", !audio.paused && !audio.ended); }); });
+  hears.forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (heard === b && !audio.paused) return audio.pause();
+      if (heard !== b) { heard = b; audio.src = b.dataset.clip; }
+      audio.play();
+    });
+  });
+  ["play", "pause", "ended"].forEach(function (e) { audio.addEventListener(e, function () { hears.forEach(function (b) { b.classList.toggle("playing", b === heard && !audio.paused && !audio.ended); }); }); });
 
   try {
     var q = qrcode(0, "M"); q.addData("https://t.me/kalaji_sarvam_bot?start=demo"); q.make();
