@@ -8,6 +8,9 @@ It is a Telegram bot. You talk to it by voice note, in Kannada, Hindi, Tamil, Te
 
 Built for the Sarvam AI Year-End Hackathon, track **Call Family More**.
 
+- Site: https://kalaji.dev
+- One-minute demo: https://t.me/kalaji_sarvam_bot?start=demo (an invented family; the public bot does nothing else)
+
 ## What it does
 
 | You | Kalaji |
@@ -28,7 +31,7 @@ Commands: `/people`, `/week`, `/brief <name>`, `/city <place>`, `/demo`, `/forge
 
 | Model | Job |
 |---|---|
-| `saaras:v4` | Transcribes the voice note. It copes with Kannada and English in one sentence, and reports which language was spoken. |
+| `saaras:v4` | Transcribes the voice note. It copes with Kannada and English in one sentence, and reports which language was spoken. When it is unsure of the language, its English rendering of the same audio is used alongside. |
 | `sarvam-105b` | Pulls out who the memo is about, what is happening and when. Also applies corrections ("it's on Friday", "call me ನೀನು"). |
 | `sarvam-prism` | Scores whether an item needs a follow-up at all, so "Thatha is fine" is never saved. |
 | `mayura:v1` | Puts the question and the drafted message into the language you spoke. |
@@ -66,6 +69,8 @@ npx wrangler secret put SETUP_CODE       # any long random string
 npx wrangler deploy
 ```
 
+Before deploying, take the `routes` lines out of `wrangler.toml` (they point at this project's own domain) or replace them with yours.
+
 Point Telegram at the Worker, using the address `wrangler deploy` printed:
 
 ```sh
@@ -79,7 +84,7 @@ Open `https://t.me/<your_bot>?start=<SETUP_CODE>`. The first chat to do this own
 
 `npm test` runs the tests. `npm run check` type-checks.
 
-`npm run rehearse` plays eight scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
+`npm run rehearse` plays eleven scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
 
 Settings are in `wrangler.toml`: your time zone and theirs, the voice and its pace, the daily limits.
 

@@ -164,6 +164,13 @@ export class ChatStore extends DurableObject<Env> {
     }
 
     // Asked of the store named "global": one chat may own this copy of Kalaji, and the first to claim it keeps it.
+    if (url.pathname === "/demo-start") {
+      const today = new Date().toISOString().slice(0, 10);
+      const [day, n] = (this.get("demos") ?? "|0").split("|");
+      const count = day === today ? Number(n) + 1 : 1;
+      this.set("demos", `${today}|${count}`);
+      return new Response(String(count), { status: count <= Number(this.env.DAILY_DEMO_CAP || "150") ? 200 : 429 });
+    }
     if (url.pathname === "/claim") {
       const chat = url.searchParams.get("chat") ?? "";
       const owner = this.get("owner_chat");
@@ -210,7 +217,9 @@ export class ChatStore extends DurableObject<Env> {
       // The Message button opens WhatsApp directly, so Kalaji cannot see it being tapped.
       // It asks how it went a few hours on, whichever way the person got in touch.
       const demo = this.thread(c.thread_id)?.demo;
-      this.sql.exec("UPDATE checkins SET status = 'sent', followup_at = ? WHERE id = ?", now + (demo ? 1.5 * MIN : 180 * MIN), c.id);
+      // With no question to ask, there is nothing to report back on either.
+      const hasAsk = Boolean(this.one("SELECT id FROM items WHERE thread_id = ? AND kind = 'ask' LIMIT 1", c.thread_id));
+      this.sql.exec("UPDATE checkins SET status = 'sent', followup_at = ? WHERE id = ?", hasAsk ? now + (demo ? 1.5 * MIN : 180 * MIN) : null, c.id);
       try {
         await this.sendNudge(c);
       } catch (err) {
@@ -278,14 +287,22 @@ export class ChatStore extends DurableObject<Env> {
       const code = text.startsWith("/start") ? (text.split(/\s+/)[1] ?? "") : "";
       if (code && this.env.SETUP_CODE && code === this.env.SETUP_CODE && (await this.claim())) return this.onStart(code);
       if (this.env.PUBLIC_DEMO !== "true") return;
+      // Everyone else gets the demo with the invented family and nothing more: no memo is read,
+      // no voice note is transcribed, and nothing about real people is stored.
       if (u.callback_query) {
         const { id, data, message } = u.callback_query;
         await answerCallback(this.env, id);
-        if (data?.startsWith("demo:") && message) await this.onButton(data, message);
+        if (!data || !message) return;
+        if (data.startsWith("demo:")) return this.onButton(data, message);
+        const c = this.one<CheckinRow>("SELECT * FROM checkins WHERE id = ?", Number(data.split(":")[1]));
+        if (c && this.thread(c.thread_id)?.demo) await this.onButton(data, message);
         return;
       }
-      if (text.startsWith("/start") || text === "/demo") return this.pickDemo("<b>ಕಾಳಜಿ · Kalaji</b>\n\nTell me once about someone, and I'll remind you to ask how it went.\n\nSee it in your language:");
-      return;
+      if (!m) return;
+      if (text.startsWith("/start") || text === "/demo") return this.pickDemo("<b>ಕಾಳಜಿ · Kalaji</b>\n\nTell me once about someone, and I'll remind you to ask how it went.\n\nThis is a demo with an invented family. See it in your language:");
+      const waiting = this.awaiting();
+      if (waiting?.kind === "outcome") return this.onOutcome(waiting, text || "🎤", m.message_id, false);
+      return void (await this.say(DEMO_ONLY));
     }
     if (!this.get("registered") && (await this.claim())) this.set("registered", "1");
 
@@ -322,7 +339,7 @@ export class ChatStore extends DurableObject<Env> {
       const heard = await transcribe(this.env, await downloadFile(this.env, file.file_id));
       if (heard.lang && !passedOn) this.set("lang", heard.lang);
       if (!heard.text) return void (await this.say("I couldn't hear any words in that. Could you try once more?", undefined, m.message_id));
-      said = heard.text;
+      said = heard.english ? `${heard.text}\n[The same in English: ${heard.english}]` : heard.text;
     } else if (text) {
       if (text.length > 1500) return void (await this.say("That's too long for me. A few sentences is plenty."));
       if (!this.underDailyCap()) return void (await this.say("That is the limit for today. Try again tomorrow."));
@@ -468,7 +485,7 @@ export class ChatStore extends DurableObject<Env> {
   private async onMemo(transcript: string, memoMsg: number, showTranscript: boolean): Promise<void> {
     // A voice note is answered in two steps: first what was heard, so a mishearing is seen at once,
     // then what will be done about it.
-    if (showTranscript) await this.say(`🎙 <i>${esc(await this.own("heard"))}</i>\n<blockquote expandable>${esc(transcript.replace(/^\[[^\]]*\]\n/, ""))}</blockquote>`, undefined, memoMsg);
+    if (showTranscript) await this.say(`🎙 <i>${esc(await this.own("heard"))}</i>\n<blockquote expandable>${esc(transcript.replace(/^\[[^\]]*\]\n/, "").replace(/\n\[The same in English: ([^\]]*)\]$/, "\n\n$1"))}</blockquote>`, undefined, memoMsg);
     await typing(this.env, this.chatId);
     const now = Date.now();
     const { followups: found, news } = await readMemo(this.env, transcript, now, this.theirTz);
@@ -556,6 +573,12 @@ export class ChatStore extends DurableObject<Env> {
 
   private plan(f: Followup, now: number, once: boolean): PlannedCheckin[] {
     const date = parseYmd(f.event_date) ? f.event_date : null;
+    // Something the speaker has to do themselves ("email them at 8", "talk to Anna at 3") has no question
+    // to ask afterwards. Its time is on the speaker's own clock, and one reminder at that time is all it needs.
+    if (f.ask.length === 0 && (f.call_time || f.event_time)) {
+      const at = this.callPlan({ ...f, call_time: f.call_time || f.event_time || "", call_zone: f.call_time ? f.call_zone : "mine" }, date, now);
+      if (at && at > now + 2 * MIN) return [{ dueAt: at, label: date ? "the day itself" : "next call" }];
+    }
     const d = date ? parseYmd(date) : null;
     const hm = /^(\d{1,2}):(\d{2})$/.exec(f.event_time ?? "");
     const eventAt = d && hm ? zonedToUtc(d.y, d.m, d.d, Number(hm[1]), Number(hm[2]), this.theirTz) : null;
@@ -623,7 +646,7 @@ export class ChatStore extends DurableObject<Env> {
       await clearButtons(this.env, this.chatId, msg.message_id);
       await this.say(esc(await this.own("callReply", { person: t.person })));
     } else if (action === "later" && c.status === "sent") {
-      const at = now + 3 * 60 * MIN;
+      const at = now + (t.demo ? 1 : 3 * 60) * MIN;
       this.sql.exec("UPDATE checkins SET status = 'pending', due_at = ?, followup_at = NULL WHERE id = ?", at, id);
       await clearButtons(this.env, this.chatId, msg.message_id);
       await this.say(esc(await this.own("laterReply", { when: fmtTime(at, this.homeTz) })));
@@ -635,7 +658,11 @@ export class ChatStore extends DurableObject<Env> {
       this.sql.exec("UPDATE checkins SET status = 'done' WHERE id = ?", id);
       this.set("awaiting", null);
       await clearButtons(this.env, this.chatId, msg.message_id);
-      if (action === "close") {
+      if (t.demo) {
+        const lang = t.lang && LANGUAGES[t.lang] ? t.lang : this.lang;
+        this.dropThread(t.id);
+        await this.say(`${esc(await this.own("demoEnd", {}, lang))}\n${REPO}`);
+      } else if (action === "close") {
         this.closeThread(t.id);
         this.note(t, "All good.");
         await this.say(esc(await this.own("done", { person: t.person })));
@@ -964,6 +991,15 @@ export class ChatStore extends DurableObject<Env> {
       this.set("awaiting", null);
       return this.onMemo(said, msgId, wasVoice);
     }
+    // The invented family of the demo is never mixed with real people, and its answer is not sent to a model.
+    if (t.demo) {
+      this.set("awaiting", null);
+      if (waiting.msg) await clearButtons(this.env, this.chatId, waiting.msg);
+      const lang = t.lang && LANGUAGES[t.lang] ? t.lang : this.lang;
+      this.dropThread(t.id);
+      await this.say(esc(await this.own("noted", {}, lang)), undefined, msgId);
+      return void (await this.say(`${esc(await this.own("demoEnd", {}, lang))}\n${REPO}`));
+    }
     await typing(this.env, this.chatId);
     const out = await readOutcome(this.env, `${t.person}, ${t.title}`, said);
 
@@ -972,13 +1008,6 @@ export class ChatStore extends DurableObject<Env> {
     if (!out.about_this) {
       this.set("awaiting", null);
       return this.onMemo(said, msgId, wasVoice);
-    }
-    // The invented family of the demo is never mixed with real people.
-    if (t.demo) {
-      this.set("awaiting", null);
-      if (waiting.msg) await clearButtons(this.env, this.chatId, waiting.msg);
-      this.dropThread(t.id);
-      return void (await this.say(esc(await this.own("noted")), undefined, msgId));
     }
 
     this.set("awaiting", null);
@@ -1022,6 +1051,11 @@ export class ChatStore extends DurableObject<Env> {
     const [day, n] = (this.get("demo_count") ?? "|0").split("|");
     const count = day === today ? Number(n) + 1 : 1;
     if (count > 3) return void (await this.say("That's three demos today. Come back tomorrow."));
+    // Strangers share a daily allowance of demos, so a crowd cannot use up the owner's Sarvam calls.
+    if (!this.isOwner) {
+      const ok = await this.env.CHAT.get(this.env.CHAT.idFromName("global")).fetch("https://chat/demo-start").then((r) => r.status === 200, () => false);
+      if (!ok) return void (await this.say("The demo has been busy today. Please try again tomorrow."));
+    }
     this.set("demo_count", `${today}|${count}`);
 
     const now = Date.now();
@@ -1092,6 +1126,7 @@ const PHRASES = {
   removedOne: { en: (v) => `Okay, removed ${v.person}: ${v.title}.`, kn: (v) => `ಸರಿ, ತೆಗೆದೆ. ${v.person}: ${v.title}.` },
   heard: { en: () => "What I heard:", kn: () => "ನಾನು ಕೇಳಿಸಿಕೊಂಡಿದ್ದು:" },
   jotted: { en: () => "Noted, no reminder:", kn: () => "ಬರ್ಕೊಂಡೆ, reminder ಇಲ್ಲ:" },
+  demoEnd: { en: () => "That is the whole loop: tell it once, get reminded, say how it went. This bot only runs the demo. To use Kalaji with your own family, run your own copy:", kn: () => "ಇಷ್ಟೇ: ಒಂದ್ಸಲ ಹೇಳು, ನೆನಪಿಸುತ್ತೆ, ಹೇಗಾಯ್ತು ಅಂತ ಕೇಳುತ್ತೆ. ಈ bot ಬರೀ demo. ನಿನ್ನ ಮನೆಯವರಿಗೋಸ್ಕರ ಬಳಸೋಕೆ, ನಿನ್ನದೇ copy run ಮಾಡು:" },
   noted: { en: () => "Noted.", kn: () => "ಸರಿ, ನೆನಪಿಟ್ಟುಕೊಂಡೆ." },
   whoSent: { en: () => "Who sent you this?", kn: () => "ಇದನ್ನ ಯಾರು ಕಳಿಸಿದ್ದು?" },
   everyYear: { en: () => "Every year", kn: () => "ಪ್ರತಿ ವರ್ಷ" },
@@ -1124,6 +1159,9 @@ const NAMELESS = /^(my )?(friend|colleague|co-?worker|neighbou?r|boss|manager|co
 function passedNote(who: string): string {
   return `[This message was sent to the speaker by ${who}. The words below are ${who}'s own.]\n`;
 }
+
+const REPO = "https://github.com/shivaswaroop40/kalaji";
+const DEMO_ONLY = `This bot only runs a demo for now. Send /demo to see it.\n\nTo use Kalaji with your own family, run your own copy: ${REPO}`;
 
 const HELP = [
   "🎙 <b>Send a voice note about someone</b>, or forward me a message they sent you. I'll remind you on the day and ask how it went.",

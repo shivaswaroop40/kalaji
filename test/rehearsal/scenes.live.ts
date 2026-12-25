@@ -1,6 +1,8 @@
 import { it } from "vitest";
 import { Stage } from "./stage";
 
+// Every person and event in these scenes is invented.
+
 const START = "2026-12-24T11:30:00+01:00"; // a Thursday, late morning in Stockholm
 
 it("1 memo, reminder, outcome (Kannada)", async () => {
@@ -108,5 +110,37 @@ it("8 one breath, four people, as transcribed", async () => {
   await s.claim();
   await s.user("ಅಜ್ಜಿದು ಇವತ್ತು ಬೆನ್ನು ನೋವು ಅಂತಿದ್ರು ಅಮ್ಮಂದು ಮಂಡಿ ಆಪರೇಷನ್ ಆಯ್ತು ಸೊ ಇನ್ನೊಂದು ನಾಲ್ಕೈದು ದಿನ ಆದ್ಮೇಲಿಂದ ಕೆಲಸ ಶುರು ಮಾಡ್ಬೋದು ಅಂತ ಹೇಳಿದ್ದಾರೆ ಚಿಕ್ಕಮ್ಮನೂ ಚೆನ್ನಾಗಿದ್ದಾರೆ ನನ್ನ ಫ್ರೆಂಡ್ ವಿಕ್ರಮ್ ಏನೋ ಹೊಸ ಕೆಲಸ ಹುಡುಕ್ತೀನಿ ಅಂತ ಹೇಳ್ತಿದ್ದಾನೆ. That's a very interesting de that I have super fund to know what's going to happen about.", { voice: true });
   await s.tap(1);
+  console.log(s.finish());
+});
+
+it("9 things to do yourself, with times", async () => {
+  const s = new Stage("9 To do with times", "2026-12-25T10:00:00+01:00");
+  await s.claim();
+  await s.user("Uh, nange naale naanu Lakeview Travels ge email kalisbeku, matte Meera ge email kalisbeku. And after that I need to talk to anna. And anna na jote maatadi aadmele I have got to do some work. So maybe at like 3 PM I want to talk to anna. And at 8 AM I want to send the email to Lakeview Travels. So kya karu main?", { voice: true });
+  await s.wait();
+  await s.wait();
+  await s.wait();
+  console.log(s.finish());
+});
+
+it("10 a stranger gets the demo and nothing else", async () => {
+  const s = new Stage("10 Stranger demo only", START, { PUBLIC_DEMO: "true" });
+  await s.user("/start demo");
+  await s.tap(2);
+  await s.wait();
+  await s.tap(1);
+  await s.wait();
+  await s.user("सब ठीक है, doctor ने कहा आँख ठीक हो रही है");
+  await s.user("Amma has a doctor appointment tomorrow");
+  await s.user("my real private memo about my family", { voice: true });
+  await s.user("/people");
+  await s.user("/start rehearsal-wrong-code");
+  console.log(s.finish());
+});
+
+it("11 with the demo switched off a stranger gets silence", async () => {
+  const s = new Stage("11 Stranger silence", START, { PUBLIC_DEMO: "false" });
+  await s.user("/start demo");
+  await s.user("hello");
   console.log(s.finish());
 });

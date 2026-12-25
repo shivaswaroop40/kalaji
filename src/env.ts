@@ -14,6 +14,7 @@ export interface Env {
   THEIR_TZ: string;
   PUBLIC_DEMO?: string; // "true" lets anyone run /demo with the invented family
   DAILY_MEMO_CAP?: string;
+  DAILY_DEMO_CAP?: string; // demos started by people other than the owner, per day
   DAILY_GLOBAL_CAP?: string; // calls to Sarvam across everyone, per day
   TTS_MODEL?: string;
   TTS_SPEAKER?: string;

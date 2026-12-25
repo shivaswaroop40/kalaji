@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { grounded, named, inScriptOf, tidyName, tidyTitle, withoutDate } from "../src/sarvam";
+import { degenerate, grounded, named, inScriptOf, tidyName, tidyTitle, withoutDate } from "../src/sarvam";
 
 describe("a matter must come from the memo", () => {
   it("keeps what the speaker said", () => {
@@ -48,5 +48,16 @@ describe("a person must be in the memo", () => {
     expect(named({ person: "Thatha", person_own: "ತಾತ" }, memo)).toBe(false);
     expect(named({ person: "Ajja", person_own: "ಅಜ್ಜ" }, memo)).toBe(false);
     expect(named({ person: "Thatha", person_own: "" }, memo)).toBe(false);
+  });
+});
+
+describe("a transcript of dots is not a transcript", () => {
+  it("spots it", () => {
+    expect(degenerate("...\n...\n...\n...\n...\nQuestion: I need to talk...\n...")).toBe(true);
+    expect(degenerate("And after that I need to talk to anna.")).toBe(false);
+    expect(degenerate("ಅಮ್ಮನಿಗೆ ನಾಳೆ doctor appointment ಇದೆ")).toBe(false);
+    expect(degenerate("ಏನ್ ಬದಲಾಯಿಸಬೇಕು ಅಂದ್ರೆ 31ನೇ ತಾರೀಕು ಬೇಡ, ಒಂದೆರಡು ಮೂರು ದಿನ ಹಿಂದೆ ಅದನ್ನ ನೆನಪಿಸು ನನಗೆ.")).toBe(false);
+    expect(degenerate("दादी का आज eye appointment है, देखना है doctor क्या कहते हैं।")).toBe(false);
+    expect(degenerate("பாட்டிக்கு இன்னைக்கு eye appointment இருக்கு")).toBe(false);
   });
 });

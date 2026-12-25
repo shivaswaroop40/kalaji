@@ -50,28 +50,61 @@ export const LANGUAGES: Record<string, string> = {
  * Transcribe a Telegram voice note and report which language it was in.
  * Long notes are split, because one request takes at most 30 seconds.
  */
-export async function transcribe(env: Env, audio: Uint8Array): Promise<{ text: string; lang: string | null }> {
+/** A transcript that is mostly dots and stray marks: the model heard speech but wrote nothing down. */
+export function degenerate(text: string): boolean {
+  // Vowel signs and digits count as writing too: in Kannada or Hindi half the characters are marks, not letters.
+  const letters = (text.match(/[\p{L}\p{M}\p{N}]/gu) ?? []).length;
+  return letters < text.length * 0.5 || (text.match(/\.{3}|…/g) ?? []).length >= 5;
+}
+
+async function listen(env: Env, chunk: Uint8Array, mode: "codemix" | "transcribe" | "translate"): Promise<{ text: string; lang: string | null; sure: number | null }> {
+  const form = new FormData();
+  form.append("file", new Blob([chunk], { type: "audio/ogg" }), "memo.ogg");
+  form.append("model", "saaras:v4");
+  form.append("mode", mode);
+  form.append("language_code", "unknown");
+  await charge(env);
+  const res = await fetch(BASE + "/speech-to-text", {
+    method: "POST",
+    headers: { "api-subscription-key": env.SARVAM_API_KEY },
+    body: form,
+  });
+  if (!res.ok) throw new Error(`Sarvam speech-to-text returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const data = (await res.json()) as { transcript?: string; language_code?: string; language_probability?: number | null };
+  return {
+    text: (data.transcript ?? "").trim(),
+    lang: data.language_code && LANGUAGES[data.language_code] ? data.language_code : null,
+    sure: typeof data.language_probability === "number" ? data.language_probability : null,
+  };
+}
+
+/**
+ * Speech to text. `english` is set when the speaker moved between several languages in one note:
+ * Saaras writes a note in one language, so the parts in the others come out garbled, and its
+ * English rendering of the same audio is kept alongside to recover them.
+ */
+export async function transcribe(env: Env, audio: Uint8Array): Promise<{ text: string; lang: string | null; english: string }> {
   const chunks = isOgg(audio) ? splitOgg(audio, 28) : [audio];
   const parts: string[] = [];
+  const english: string[] = [];
   let lang: string | null = null;
+  let unsure = false;
   for (const chunk of chunks) {
-    const form = new FormData();
-    form.append("file", new Blob([chunk], { type: "audio/ogg" }), "memo.ogg");
-    form.append("model", "saaras:v4");
-    form.append("mode", "codemix");
-    form.append("language_code", "unknown");
-    await charge(env);
-    const res = await fetch(BASE + "/speech-to-text", {
-      method: "POST",
-      headers: { "api-subscription-key": env.SARVAM_API_KEY },
-      body: form,
-    });
-    if (!res.ok) throw new Error(`Sarvam speech-to-text returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    const data = (await res.json()) as { transcript?: string; language_code?: string };
-    if (data.transcript) parts.push(data.transcript.trim());
-    if (!lang && data.language_code && LANGUAGES[data.language_code]) lang = data.language_code;
+    let heard = await listen(env, chunk, "codemix");
+    // Some English-heavy notes come back from codemix as rows of dots; plain transcription reads them fine.
+    if (heard.text && degenerate(heard.text)) heard = await listen(env, chunk, "transcribe");
+    if (heard.text && degenerate(heard.text)) heard = { ...heard, text: "" };
+    if (heard.text) parts.push(heard.text);
+    if (!lang && heard.lang) lang = heard.lang;
+    if (heard.sure !== null && heard.sure < 0.85) unsure = true;
   }
-  return { text: parts.join(" ").trim(), lang };
+  if (unsure) {
+    for (const chunk of chunks) {
+      const second = await listen(env, chunk, "translate").catch(() => null);
+      if (second?.text && !degenerate(second.text)) english.push(second.text);
+    }
+  }
+  return { text: parts.join(" ").trim(), lang, english: english.join(" ").trim() };
 }
 
 /** Which language a typed message is in. Null if Sarvam cannot say. */
@@ -245,6 +278,8 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     "- call_zone: 'mine' if that time is on the speaker's own clock, which is the default, or 'theirs' if it is on the other person's clock.",
     "- The person is whoever the matter is about. If the speaker talked to Amma about Amma's own doctor visit, the person is Amma.",
     "- repeat: 'yearly' for a birthday or anniversary; 'monthly' or 'weekly' only if the speaker says it happens every month or every week. 'Next month' or 'next week' is a single date, so repeat is 'none'. Otherwise 'none'.",
+    "- If the memo ends with a note in square brackets giving the same thing in English, the speaker moved between several languages and the transcript above it is garbled in places. Use both, and trust the English where they differ.",
+    "- If the speaker says they need to talk to, call, message or email someone, that is an entry even though nothing has happened yet: person is who they must reach (a company or office counts, by its name), title is what it is about or simply 'call' or 'email', tell is what they want to say, ask is empty. If they give a time for it ('at 3 PM', 'at 8 in the morning'), that is call_time on the speaker's own clock, and the day they give is event_date.",
     "- If the memo begins with a note in square brackets saying who it is about, every entry is about that person unless the memo clearly names someone else as the one it happens to. A doctor, teacher or office that person deals with is never the person.",
     "- If the memo begins with a note in square brackets saying it was sent by someone, that sender is the person the matter is about, and 'I' or 'me' in the memo means that sender.",
     "- Leave out of followups anything that needs no follow-up, such as someone simply being fine. That goes in news instead.",

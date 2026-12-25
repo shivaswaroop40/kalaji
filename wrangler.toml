@@ -2,6 +2,14 @@ name = "kalaji"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
+routes = [
+  { pattern = "kalaji.dev/*", zone_name = "kalaji.dev" },
+  { pattern = "www.kalaji.dev/*", zone_name = "kalaji.dev" },
+]
+
+# The landing page. Files in site/ are served as they are; everything else goes to the Worker.
+[assets]
+directory = "./site"
 
 [[durable_objects.bindings]]
 name = "CHAT"
@@ -29,7 +37,8 @@ HOME_TZ = "Europe/Stockholm"
 THEIR_TZ = "Asia/Kolkata"
 DAILY_MEMO_CAP = "200"
 DAILY_GLOBAL_CAP = "4000"
-PUBLIC_DEMO = "false"
+PUBLIC_DEMO = "true"
+DAILY_DEMO_CAP = "150"
 TTS_MODEL = "bulbul:v3"
 TTS_SPEAKER = "neha"
 TTS_PACE = "1.3"
