@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalaji · watch it work</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23a82531%22/%3E%3Cpath d=%22M11 45C27 45 45 45 45 30C45 22 39 16 32 16C25 16 19 22 19 30C19 45 37 45 53 45%22 fill=%22none%22 stroke=%22%23fbf8f1%22 stroke-width=%225%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2211%22 cy=%2245%22 r=%226%22 fill=%22%23e8b931%22/%3E%3C/svg%3E">
+<meta name="description" content="Watch Kalaji work. A replay of a real run of the bot, with an invented family: you tell it once by voice note, it reminds you on the day with the question to ask, then asks you how it went.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Kannada:wdth,wght@75..125,400..800&family=Anek+Devanagari:wdth,wght@75..125,400..800&family=Anek+Tamil:wdth,wght@75..125,400..800&family=Anek+Telugu:wdth,wght@75..125,400..800&family=Anek+Bangla:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* The same sheet as the landing page: one frame, ruled into cells by quiet
+   lines. Kumkum red is for headings and things you can press; turmeric yellow
+   is a fill, here only for the demo link and the chapter you are in. */
+:root{
+  --paper:#f3eee2; --sheet:#fbf8f1; --red:#a82531; --red-deep:#6e1722; --ink:#2b1517; --soft:#6b5054;
+  --yellow:#e8b931; --yellow-soft:#f5e9c3; --line:#dbb5ab; --press:#a82531; --on-yellow:#2b1517; --qr-bg:#ffffff; --qr-fg:#6e1722;
+  --all:"Anek Latin","Anek Kannada","Anek Devanagari","Anek Tamil","Anek Telugu","Anek Bangla",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Monaco,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#171110; --sheet:#1f1614; --red:#e8707a; --red-deep:#f0b9a0; --ink:#f1e7d6; --soft:#b39c93;
+    --yellow:#e3b63c; --yellow-soft:#33291a; --line:#4a3230; --press:#b8323d; --on-yellow:#1f1614; --qr-bg:#171110; --qr-fg:#f1e7d6;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#171110; --sheet:#1f1614; --red:#e8707a; --red-deep:#f0b9a0; --ink:#f1e7d6; --soft:#b39c93;
+  --yellow:#e3b63c; --yellow-soft:#33291a; --line:#4a3230; --press:#b8323d; --on-yellow:#1f1614; --qr-bg:#171110; --qr-fg:#f1e7d6;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--all);font-size:17.5px;line-height:1.5;-webkit-font-smoothing:antialiased;padding:20px}
+a{color:inherit}
+p,h1,h2,h3{margin:0}
+[hidden]{display:none !important}
+:focus-visible{outline:3px solid var(--red-deep);outline-offset:2px}
+
+.sheet{max-width:1120px;margin:0 auto;background:var(--sheet);border:1px solid var(--line)}
+.sheet > *{border-bottom:1px solid var(--line)}
+.sheet > *:last-child{border-bottom:0}
+.mono{font-family:var(--mono);font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--red)}
+h1,h2,h3{color:var(--red-deep);font-weight:700;font-stretch:112%;letter-spacing:-.02em;text-wrap:balance}
+
+/* top bar, always in reach */
+.bar{display:flex;align-items:stretch;justify-content:space-between;position:sticky;top:0;z-index:5;background:var(--sheet)}
+.bar > *{padding:13px 32px;display:flex;align-items:center}
+.bar .name{font-weight:800;font-size:24px;color:var(--red-deep);gap:12px;text-decoration:none}
+.bar .name .mark{width:34px;height:34px;flex:none}
+.bar .name small{font-family:var(--mono);font-size:12.5px;font-weight:400;color:var(--soft);letter-spacing:.04em;text-transform:uppercase}
+.bar .go{border-left:1px solid var(--line);font-weight:700;text-decoration:none;color:var(--on-yellow);background:var(--yellow)}
+
+/* what this page is, said plainly */
+.intro{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.intro > div{padding:24px 32px 26px}
+.intro > div + div{border-left:1px solid var(--line)}
+.gloss{font-weight:700;font-stretch:108%;font-size:clamp(23px,2.5vw,31px);line-height:1.18;color:var(--red-deep);margin-top:8px}
+.sub{color:var(--soft);max-width:34em}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:14px 26px;border-radius:999px;font-family:inherit;font-weight:700;font-size:17.5px;line-height:1.5;text-decoration:none;border:1px solid var(--press);background:var(--press);color:#fff;cursor:pointer}
+.pill:hover{filter:brightness(.9)}
+.pill svg{width:18px;height:18px;fill:currentColor}
+.micro{font-family:var(--mono);font-size:12.5px;color:var(--soft);margin-top:14px}
+.intro .micro{margin-top:10px;max-width:46em}
+
+/* the transcript: a caption on the left, the conversation on the right */
+.player > .ch{border-bottom:1px solid var(--line)}
+.player > .ch:last-child{border-bottom:0}
+.ch{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.cap{padding:28px 32px 30px}
+.cap h2{font-size:26px;line-height:1.15;margin:8px 0 10px}
+.cap p{color:var(--soft);font-size:16.5px;max-width:27em}
+.cap p.micro{font-size:12.5px;margin-top:12px}
+.cap p.rec-only{display:none}
+.cap code,.endcard code{font-family:var(--mono);font-size:.86em;color:var(--red-deep)}
+.cell{padding:30px 32px 36px;border-left:1px solid var(--line);background:var(--paper)}
+
+/* the conversation */
+.msgs{display:flex;flex-direction:column;gap:8px;max-width:420px;margin:0 auto}
+.col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.m{max-width:90%;padding:9px 13px;border:1px solid var(--line);font-size:15.5px;line-height:1.4;background:var(--sheet);overflow-wrap:anywhere}
+.m.me{align-self:flex-end;background:var(--yellow-soft);border-radius:14px 14px 3px 14px}
+.m.bot{align-self:flex-start;border-radius:14px 14px 14px 3px}
+.m small{display:block;color:var(--soft);font-size:13.5px;line-height:1.35}
+.m .big{font-size:16.5px}
+.m em{font-style:normal}
+.m blockquote{margin:5px 0 2px;border-left:2px solid var(--red);padding-left:8px}
+.m :lang(te){line-height:1.7}
+.m p{margin-top:8px}
+.m p:first-child{margin-top:0}
+.m .li{margin-top:6px}
+.m .gi{color:var(--soft);font-size:13.5px;margin-left:4px}
+.m .sep{margin-top:10px}
+.m .fname{font-family:var(--mono);font-size:14px;color:var(--red-deep)}
+.day{align-self:center;font-family:var(--mono);font-size:11.5px;color:var(--soft);margin:5px 0 1px;text-transform:uppercase;letter-spacing:.04em}
+.tap{align-self:flex-end;font-family:var(--mono);font-size:11.5px;color:var(--soft);text-transform:uppercase;letter-spacing:.04em;margin:1px 2px}
+.tap span{font-family:var(--all);font-size:13.5px;text-transform:none;letter-spacing:0;color:var(--red-deep);margin-left:4px}
+.turn{display:flex;flex-direction:column;gap:5px;max-width:90%;min-width:min(90%,300px)}
+.turn.bot{align-self:flex-start}
+.turn .m{max-width:none;align-self:stretch}
+
+/* voice notes */
+.vn{display:flex;align-items:center;gap:10px;min-width:190px}
+.mic{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--red-deep);opacity:.55;flex:none;position:relative}
+.mic::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--red-deep)}
+.bars{display:flex;align-items:center;gap:3px;height:20px;flex:1}
+.bars i{width:2.5px;border-radius:2px;background:var(--red-deep);opacity:.55;height:var(--h)}
+.vn span.t{font-family:var(--mono);font-size:12px;color:var(--soft);white-space:nowrap}
+.vn.clip{flex-wrap:wrap;margin-bottom:7px;min-width:220px}
+.vn.clip audio{width:100%;height:34px}
+.vn.clip .pl,.vn.clip .bars{display:none}
+.js .vn.clip audio{display:none}
+.js .vn.clip{flex-wrap:nowrap}
+.js .vn.clip .bars{min-width:0;overflow:hidden}
+.js .vn.clip .bars{display:flex}
+.js .vn.clip .pl{display:grid}
+.pl{width:32px;height:32px;border-radius:50%;border:0;padding:0;background:var(--press);flex:none;place-items:center;cursor:pointer;position:relative}
+.pl::before{content:"";position:absolute;inset:-6px;border-radius:50%}
+.pl::after{content:"";border-left:9px solid #fff;border-top:6px solid transparent;border-bottom:6px solid transparent;margin-left:3px}
+.speaking .pl::after{border:0;width:10px;height:11px;margin:0;background:linear-gradient(90deg,#fff 0 3.5px,transparent 3.5px 6.5px,#fff 6.5px)}
+.speaking .bars i{opacity:.9;animation:talk 1s ease-in-out infinite}
+.speaking .bars i:nth-child(3n){animation-delay:-.33s}
+.speaking .bars i:nth-child(3n+1){animation-delay:-.66s}
+@keyframes talk{50%{transform:scaleY(.4)}}
+
+/* the bot's buttons, as rows; they are pictures of buttons, not controls */
+.keys{display:grid;gap:5px}
+.keys > div{display:flex;gap:5px}
+.keys > div > span{flex:1 1 0;min-width:0;text-align:center;padding:5px 8px;border:1px dashed var(--soft);border-radius:10px;font-size:13.5px;line-height:1.35;color:var(--ink);transition:background .25s ease,color .25s ease,border-color .25s ease}
+.keys small{display:block;font-size:12.5px;line-height:1.3;color:var(--soft);transition:color .25s ease}
+.keys .tapped{border:1px solid var(--red)}
+.keys .press{background:var(--press);border:1px solid var(--press);color:#fff}
+.keys .press small{color:#fff}
+
+/* the end */
+.endcard h2{font-size:clamp(26px,3vw,36px);line-height:1.08;margin-bottom:24px;max-width:14em}
+.row{display:grid;grid-template-columns:25% minmax(0,1fr)}
+.row > *{padding:22px 32px}
+.row > :last-child{border-left:1px solid var(--line)}
+.row p{color:var(--soft);font-size:16.5px;max-width:46em}
+.flag{height:16px;background:linear-gradient(to bottom,var(--yellow) 50%,var(--red) 50%)}
+footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:var(--mono);font-size:12px;color:var(--soft);text-transform:uppercase;letter-spacing:.04em}
+
+/* the timeline: the script turns the transcript above into one stage that plays itself */
+.tl .player{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto auto 1fr auto;grid-template-areas:"line line" "caps stage" "chs stage" "ctl stage";scroll-margin-top:63px}
+.tl .ch{display:none}
+.line{grid-area:line;height:3px;background:var(--line);overflow:hidden}
+.line i{display:block;height:100%;background:var(--red);transform:scaleX(0);transform-origin:0 50%}
+.caps{grid-area:caps;display:grid;align-items:start}
+.caps .cap{grid-area:1/1;visibility:hidden;opacity:0}
+.caps .cap.now{visibility:visible;opacity:1;transition:opacity .45s ease}
+.chs{grid-area:chs;align-self:end;list-style:none;margin:0 32px 24px;padding:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(5,auto);grid-auto-flow:column;border:1px solid var(--red)}
+.chs li{display:flex;border-top:1px solid var(--line)}
+.chs li:nth-child(5n+1){border-top:0}
+.chs li:nth-child(n+6){border-left:1px solid var(--red)}
+.chs button{flex:1;display:flex;gap:9px;align-items:baseline;font:inherit;font-size:14.5px;font-weight:600;font-stretch:88%;line-height:1.25;text-align:left;padding:7px 10px;background:var(--sheet);border:0;color:var(--soft);cursor:pointer}
+.chs button .n{font-family:var(--mono);font-size:11.5px;font-weight:400;min-width:1.4em}
+.chs button.done{color:var(--red-deep)}
+.chs button[aria-current="step"]{background:var(--yellow);color:var(--on-yellow)}
+.ctl{grid-area:ctl;border-top:1px solid var(--line);padding:14px 32px 16px;display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}
+.hear{display:flex;align-items:center;gap:12px;font:inherit;text-align:left;background:none;border:0;padding:0;cursor:pointer;color:var(--red-deep);font-weight:700;font-size:15.5px;line-height:1.25;min-width:132px}
+.hear i{width:44px;height:44px;border-radius:50%;background:var(--press);flex:none;display:grid;place-items:center}
+.hear i::after{content:"";border-left:12px solid #fff;border-top:8px solid transparent;border-bottom:8px solid transparent;margin-left:4px}
+.hear.playing i::after{border:0;width:12px;height:14px;margin:0;background:linear-gradient(90deg,#fff 0 4px,transparent 4px 8px,#fff 8px)}
+.hear small{font-family:var(--mono);font-weight:400;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--soft);white-space:nowrap}
+.soon{font-family:var(--mono);font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--red)}
+.soon:empty{display:none}
+@media (max-width:700px){.ctl{flex-wrap:wrap !important}.soon{flex-basis:100%;font-size:10.5px;margin-top:-4px}}
+.again{font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--soft);background:none;border:0;padding:6px 0;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+.stage{grid-area:stage;position:relative;overflow:hidden;overflow:clip;background:var(--paper);border-left:1px solid var(--line);min-height:clamp(500px,calc(100vh - 290px),640px)}
+.rec .stage{min-height:clamp(500px,calc(100vh - 157px),700px)}
+/* the chat moves behind a window whose top and foot fade, so a message leaving is never sliced */
+.view{position:absolute;inset:0;overflow:hidden;overflow:clip;--ft:26px;--fb:18px;-webkit-mask-image:linear-gradient(transparent 0,#000 var(--ft),#000 calc(100% - var(--fb)),transparent 100%);mask-image:linear-gradient(transparent 0,#000 var(--ft),#000 calc(100% - var(--fb)),transparent 100%)}
+.reel{position:absolute;top:0;left:0;right:0;padding:20px 32px;transition:transform .7s ease}
+.reel .msgs{margin-bottom:8px}
+.reel .msgs.fresh{padding-top:30px}
+.reel [data-d]{opacity:0;transform:translateY(8px)}
+.reel [data-d]:not(.on){visibility:hidden}
+.reel .on{opacity:1;transform:none;transition:opacity .45s ease,transform .45s ease}
+.idle .reel{visibility:hidden}
+.idle .ctl{visibility:hidden}
+.stage.fin .reel{opacity:0;visibility:hidden;transition:opacity .45s ease,visibility 0s .45s}
+.tl .long{max-height:4.25em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 45%,transparent 96%);mask-image:linear-gradient(#000 45%,transparent 96%)}
+.tl .reel .tall{max-height:27.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 80%,transparent 98%);mask-image:linear-gradient(#000 80%,transparent 98%)}
+.poster,.stage .endcard{position:absolute;inset:0;background:var(--paper);display:grid;align-content:center}
+.poster{z-index:2;justify-items:center;gap:14px;padding:24px;text-align:center}
+.poster .mono{margin-bottom:8px}
+.stage .endcard{justify-items:start;padding:32px 48px;opacity:0;visibility:hidden;transition:opacity .45s ease,visibility 0s .45s}
+.stage.fin .endcard{opacity:1;visibility:visible;transition:opacity .6s ease .2s}
+.rec .intro,.rec .about{display:none}
+.rec .cap p.rec-only{display:block}
+@media (min-width:861px){
+  .tl .reel .pair{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+  .tl .reel .pair .m{max-width:100%;font-size:14px;line-height:1.36}
+  .tl .reel .pair .m p{margin-top:6px}
+  .tl .reel .pair .m p:first-child{margin-top:0}
+  .tl .reel .pair .m .li{margin-top:4px}
+  .tl .reel .pair .m .sep{margin-top:8px}
+  .tl .reel .pair .vn.clip{margin-bottom:5px;min-width:0}
+  .tl .reel .pair .vn.clip .by{display:none}
+}
+
+@media (max-width:860px){
+  body{padding:10px}
+  .bar > *{padding:11px 18px}
+  .bar .name small{display:none}
+  .intro,.ch,.row{grid-template-columns:1fr}
+  .intro > div,.row > *{padding:20px 18px}
+  .intro > div + div{border-left:0;padding-top:0}
+  .cap{padding:22px 18px 16px}
+  .cell{padding:8px 18px 26px;border-left:0;background:none}
+  .row > :last-child{border-left:0}
+  .row > :first-child{padding-bottom:0}
+  .row > :last-child{padding-top:8px}
+  .pill{width:100%}
+  .tl .player{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"line" "caps" "chs" "stage" "ctl";scroll-margin-top:59px}
+  .tl .cap{padding:14px 18px 10px}
+  .tl .cap h2{font-size:22px;margin:4px 0 6px}
+  .tl .cap p{font-size:15.5px;line-height:1.4}
+  .tl .cap p.micro{font-size:11.5px;margin-top:6px}
+  .chs{margin:0 18px 10px;grid-template-columns:repeat(5,1fr);grid-template-rows:auto;grid-auto-flow:row}
+  .chs li,.chs li:nth-child(n+6){border-top:0;border-left:1px solid var(--red)}
+  .chs li:nth-child(n+6){border-top:1px solid var(--red)}
+  .chs li:nth-child(5n+1){border-left:0}
+  .chs button{justify-content:center;align-items:center;padding:0;min-height:44px}
+  .chs button .n{min-width:0;font-size:12px}
+  .chs button .ti{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .stage,.rec .stage{border-left:0;border-top:1px solid var(--line);min-height:clamp(330px,calc(100svh - 398px),560px)}
+  .rec .stage{min-height:clamp(330px,calc(100svh - 442px),560px)}
+  .idle .caps,.idle .chs,.idle .ctl{display:none}
+  .idle .stage{min-height:260px;border-top:0}
+  .reel{padding:16px 18px}
+  .view{--ft:20px;--fb:14px}
+  .tl .reel .tall{max-height:15.5em;-webkit-mask-image:linear-gradient(#000 74%,transparent 98%);mask-image:linear-gradient(#000 74%,transparent 98%)}
+  .stage .endcard{padding:20px 18px}
+  .ctl{padding:8px 18px 10px;gap:6px 14px;flex-wrap:nowrap}
+  .hear{min-width:0;gap:10px;margin-right:auto}
+  .again{font-size:11px;white-space:nowrap;min-height:44px;display:inline-flex;align-items:center;padding:0 2px}
+  .keys > div > span{padding:5px 3px}
+}
+@media (max-width:400px){
+  .keys > div > span{font-size:13px;font-stretch:88%}
+  .vn.clip span.t{font-size:11px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .speaking .bars i{animation:none}
+}
+</style>
+</head>
+<body>
+
+<main class="sheet">
+  <div class="bar">
+    <a class="name" href="/"><svg class="mark" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#a82531"/><path d="M11 45C27 45 45 45 45 30C45 22 39 16 32 16C25 16 19 22 19 30C19 45 37 45 53 45" fill="none" stroke="#fbf8f1" stroke-width="5" stroke-linecap="round"/><circle cx="11" cy="45" r="6" fill="#e8b931"/></svg><span lang="kn">ಕಾಳಜಿ</span><small>Kalaji · Kannada for care</small></a>
+    <a class="go" href="https://t.me/kalaji_sarvam_bot?start=demo">Try it</a>
+  </div>
+
+  <header class="intro" id="top">
+    <div>
+      <span class="mono">Watch it work</span>
+      <h1 class="gloss">One voice note about Ajji, and what Kalaji does with it.</h1>
+    </div>
+    <div>
+      <p class="sub">This is a replay of a real run of the bot, with an invented family. The words are the bot's own and the voice is Bulbul's.</p>
+      <p class="micro">In this run the voice notes were given to the bot as text. The live bot hears voice notes with Saaras.</p>
+    </div>
+  </header>
+
+  <section class="player" id="player" aria-label="A replay of one run of Kalaji, with an invented family">
+
+    <section class="ch">
+      <div class="cap">
+        <span class="mono">1 of 10</span>
+        <h2>Tell it once.</h2>
+        <p>Send a voice note about someone. Here it is Ajji, a grandmother. Kalaji says what it heard and when it will remind you.</p>
+        <p class="micro rec-only">Here the note went in as text. The live bot hears voice notes with Saaras.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="500">Thu 24 Dec, 11:30 · Stockholm</div>
+        <div class="m me" data-d="2800">
+          <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i><i style="--h:8px"></i><i style="--h:18px"></i></span></div>
+          <div class="big" lang="kn">ಅಜ್ಜಿಗೆ ನಾಳೆ ಬೆಳಗ್ಗೆ ಹತ್ತು ಗಂಟೆಗೆ eye checkup ಇದೆ</div>
+          <small class="g">Ajji has an eye checkup tomorrow at ten in the morning.</small>
+        </div>
+        <div class="m bot" data-d="2600">
+          <span lang="kn">🎙 <em>ನಾನು ಕೇಳಿಸಿಕೊಂಡಿದ್ದು:</em></span><span class="g gi">What I heard:</span>
+          <blockquote lang="kn">ಅಜ್ಜಿಗೆ ನಾಳೆ ಬೆಳಗ್ಗೆ ಹತ್ತು ಗಂಟೆಗೆ eye checkup ಇದೆ</blockquote>
+        </div>
+        <div class="turn bot" data-d="5200">
+          <div class="m bot"><span lang="kn">ಸರಿ. Ajji: eye checkup. ನಾಳೆ ಮಧ್ಯಾಹ್ನ 12:15ಕ್ಕೆ ನೆನಪಿಸ್ತೀನಿ, ಆಮೇಲೆ ಇನ್ನೊಂದ್ಸಲ ಕೇಳ್ತೀನಿ.</span><small class="g">Okay. Ajji: eye checkup. I'll remind you tomorrow at 12:15 in the afternoon, and ask once more after.</small></div>
+          <div class="keys">
+            <div><span><span lang="kn">↩ ಬೇಡ</span><small class="g">Undo</small></span><span><span lang="kn">✎ ಬದಲಾಯಿಸು</span><small class="g">Change</small></span></div>
+            <div><span class="tapped" id="k-cal"><span lang="kn">📅 Calendarಗೆ ಹಾಕು</span><small class="g">Add to calendar</small></span></div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch">
+      <div class="cap">
+        <span class="mono">2 of 10</span>
+        <h2>Into your calendar.</h2>
+        <p>One tap gets you a calendar file. Open it and the checkup is in your own calendar.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="tap" data-d="900" data-press="k-cal">You tap <span lang="kn">📅 Calendarಗೆ ಹಾಕು</span></div>
+        <div class="m bot" data-d="1300"><span class="fname">📎 kalaji.ics</span><small>Ajji: eye checkup</small></div>
+        <div class="turn bot" data-d="4800">
+          <div class="m bot"><span lang="kn">ಈ file ತೆರೆದ್ರೆ ನಿನ್ನ calendarಗೆ ಸೇರುತ್ತೆ. Google Calendar ಆದ್ರೆ ಕೆಳಗಿನ button ಒತ್ತು.</span><small class="g">Open this file and it goes into your calendar. For Google Calendar, tap the button below.</small></div>
+          <div class="keys"><div><span>Google Calendar ↗</span></div></div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch">
+      <div class="cap">
+        <span class="mono">3 of 10</span>
+        <h2>One tap from a call.</h2>
+        <p>Give it Ajji's number once. Kalaji cannot place the call. The button opens her WhatsApp chat.</p>
+        <p class="micro">The number is a made-up example.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="m me" data-d="1500">/link Ajji +91 98765 43210</div>
+        <div class="m bot" data-d="6500"><span lang="kn">ಆಯ್ತು. ಇನ್ಮೇಲೆ Ajji ಬಗ್ಗೆ ನೆನಪಿಸುವಾಗ ಅವರ WhatsApp chat ತೆರೆಯೋ button ಇರುತ್ತೆ. Call button ಆ chat ಮೇಲ್ಗಡೆ ಇದೆ.</span><small class="g">Done. From now on, reminders about Ajji will have a button that opens her WhatsApp chat. The call button is at the top of that chat.</small></div>
+      </div></div>
+    </section>
+
+    <section class="ch">
+      <div class="cap">
+        <span class="mono">4 of 10</span>
+        <h2>On the day, it speaks.</h2>
+        <p>Friday, 12:15 in Stockholm. That is 16:45 in India, after the ten o'clock checkup is over. The reminder is a voice note, with the question to ask.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="600">Fri 25 Dec, 12:15</div>
+        <div class="turn bot" data-d="7000" data-clip="reminder-kn">
+          <div class="m bot">
+            <div class="vn clip"><button type="button" class="pl" data-play="reminder-kn" aria-label="Play the spoken reminder, in Kannada"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t"><span class="by">Bulbul · </span>Kannada · 0:04</span><audio controls preload="none" src="/clips/reminder-kn.mp3"></audio></div>
+            <b lang="kn">Ajji: eye checkup. ಇವತ್ತೇ.</b><small class="g">Ajji: eye checkup. It's today.</small>
+            <blockquote lang="kn">Ajji, eye checkup ಹೇಗಾಯ್ತು?</blockquote><small class="g">Ajji, how did the eye checkup go?</small>
+          </div>
+          <div class="keys">
+            <div><span class="tapped" id="k-call"><span lang="kn">📞 Call ಮಾಡ್ತೀನಿ</span><small class="g">I'll call</small></span><span><span lang="kn">💬 Message ಕಳಿಸ್ತೀನಿ ↗</span><small class="g">I'll send a message</small></span></div>
+            <div><span><span lang="kn">ಆಮೇಲೆ</span><small class="g">Later</small></span><span><span lang="kn">ಬಿಡು</span><small class="g">Skip</small></span></div>
+          </div>
+        </div>
+        <div class="tap" data-d="900" data-press="k-call">You tap <span lang="kn">📞 Call ಮಾಡ್ತೀನಿ</span></div>
+        <div class="turn bot" data-d="5000">
+          <div class="m bot"><span lang="kn">ಸರಿ, call ಮಾಡು. ಸ್ವಲ್ಪ ಹೊತ್ತಾದ ಮೇಲೆ ಹೇಗಾಯ್ತು ಅಂತ ಕೇಳ್ತೀನಿ.</span><small class="g">Okay, go ahead and call. I'll ask how it went in a little while.</small></div>
+          <div class="keys"><div><span><span lang="kn">💬 WhatsAppನಲ್ಲಿ Ajji ↗</span><small class="g">Ajji on WhatsApp</small></span></div></div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch">
+      <div class="cap">
+        <span class="mono">5 of 10</span>
+        <h2>Then it asks how it went.</h2>
+        <p>Twenty-five minutes after you tap, it comes back. Answer in your own words. It keeps them for next time.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="600">Fri 25 Dec, 12:40</div>
+        <div class="turn bot" data-d="3200">
+          <div class="m bot"><b lang="kn">Ajji ಜೊತೆ ಹೇಗಾಯ್ತು?</b><small class="g">How did it go with Ajji?</small></div>
+          <div class="keys"><div><span><span lang="kn">👍 ಎಲ್ಲಾ ಚೆನ್ನಾಗಿದೆ</span><small class="g">All is well</small></span><span><span lang="kn">ಇನ್ನೂ ಗೊತ್ತಿಲ್ಲ</span><small class="g">Don't know yet</small></span></div></div>
+        </div>
+        <div class="m me" data-d="3800"><span lang="kn">ಎಲ್ಲಾ normal ಅಂತೆ, ಆರು ತಿಂಗಳು ಬಿಟ್ಟು ಮತ್ತೆ ಬರಬೇಕಂತೆ</span><small class="g">Everything is normal, they said. She has to come back after six months.</small></div>
+        <div class="m bot" data-d="2500"><span lang="kn">ಸರಿ, ನೆನಪಿಟ್ಟುಕೊಂಡೆ.</span><small class="g">Okay, I'll remember that.</small></div>
+      </div></div>
+    </section>
+
+    <section class="ch">
+      <div class="cap">
+        <span class="mono">6 of 10</span>
+        <h2>Many people in one breath.</h2>
+        <p>One note, four people. Three get a reminder, the birthday every year. Thatha is fine, so he is noted, not nagged about.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="m me" data-d="5800">
+          <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:19px"></i><i style="--h:13px"></i><i style="--h:6px"></i><i style="--h:16px"></i><i style="--h:20px"></i><i style="--h:8px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:10px"></i><i style="--h:17px"></i><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:19px"></i><i style="--h:11px"></i><i style="--h:6px"></i></span></div>
+          <div class="big long" lang="kn">ಅಮ್ಮಂದು ಮಂಡಿ ಆಪರೇಷನ್ ಆಯ್ತು, ಇನ್ನೊಂದು ನಾಲ್ಕೈದು ದಿನ ಆದ್ಮೇಲೆ ಕೆಲಸ ಶುರು ಮಾಡ್ಬೋದು ಅಂತ ಹೇಳಿದ್ದಾರೆ. ತಾತ ಚೆನ್ನಾಗಿದ್ದಾರೆ. ನನ್ನ friend ವಿಕ್ರಮ್ ಗೆ Monday job interview ಇದೆ. ಅಪ್ಪನ birthday January 14ಕ್ಕೆ, ಪ್ರತಿ ವರ್ಷ ನೆನಪಿಸು.</div>
+          <small class="g" id="g-note">Amma's knee operation is done. They said she can start work again in four or five days. Thatha is doing well. My friend Vikram has a job interview on Monday. Appa's birthday is on January 14, remind me every year.</small>
+        </div>
+        <div class="m bot" data-d="8200" data-keep="g-note">
+          <span lang="kn">ಸರಿ, ನೆನಪಿಸ್ತೀನಿ:</span><span class="g gi">Okay, I'll remind you:</span>
+          <div class="li"><span lang="kn">• <b>Amma</b>: ಮಂಡಿ ಆಪರೇಷನ್ · ನಾಳೆ ಬೆಳಗ್ಗೆ 10:30</span><small class="g">Amma: knee operation · tomorrow, 10:30 in the morning</small></div>
+          <div class="li"><span lang="kn">• <b>Vikram</b>: job interview · ಸೋಮವಾರ ಮಧ್ಯಾಹ್ನ 12:15</span><small class="g">Vikram: job interview · Monday, 12:15 in the afternoon</small></div>
+          <div class="li"><span lang="kn">• <b>Appa</b>: birthday · ಜನವರಿ 14, ಮಧ್ಯಾಹ್ನ 12:15 🔁</span><small class="g">Appa: birthday · January 14, 12:15 in the afternoon, every year</small></div>
+          <div class="li sep"><span lang="kn">📝 ಬರ್ಕೊಂಡೆ, reminder ಇಲ್ಲ:</span><span class="g gi">Noted, no reminder:</span></div>
+          <div class="li"><span lang="kn">• <b>Thatha</b>: ಚೆನ್ನಾಗಿದ್ದಾರೆ</span><small class="g">Thatha: is doing well</small></div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch">
+      <div class="cap">
+        <span class="mono">7 of 10</span>
+        <h2>Before the next call.</h2>
+        <p>Tell it you are calling Ajji. It tells you what you heard last time.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="m me" data-d="1800"><span lang="kn">ಅಜ್ಜಿಗೆ call ಮಾಡ್ತಿದ್ದೀನಿ</span><small class="g">I'm calling Ajji</small></div>
+        <div class="turn bot" data-d="7200" data-clip="briefing-kn">
+          <div class="m bot">
+            <div class="vn clip"><button type="button" class="pl" data-play="briefing-kn" aria-label="Play the spoken briefing, in Kannada"></button><span class="bars" aria-hidden="true"><i style="--h:6px"></i><i style="--h:14px"></i><i style="--h:20px"></i><i style="--h:11px"></i><i style="--h:17px"></i><i style="--h:8px"></i><i style="--h:19px"></i><i style="--h:12px"></i><i style="--h:15px"></i><i style="--h:7px"></i></span><span class="t"><span class="by">Bulbul · </span>Kannada · 0:05</span><audio controls preload="none" src="/clips/briefing-kn.mp3"></audio></div>
+            <b>📞 Ajji</b>
+            <div class="li"><em lang="kn">ಹೋದ ಸಲ</em><span class="g gi">Last time</span></div>
+            <div class="li"><span lang="kn">• ಎಲ್ಲಾ normal ಅಂತೆ, ಆರು ತಿಂಗಳು ಬಿಟ್ಟು ಮತ್ತೆ ಬರಬೇಕಂತೆ</span><small class="g">Everything is normal, they said. She has to come back after six months.</small></div>
+          </div>
+          <div class="keys"><div><span><span lang="kn">💬 WhatsAppನಲ್ಲಿ Ajji ↗</span><small class="g">Ajji on WhatsApp</small></span></div></div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch">
+      <div class="cap">
+        <span class="mono">8 of 10</span>
+        <h2>Everyone, and the week.</h2>
+        <p><code>/people</code> lists everyone it is keeping track of for you. <code>/week</code> says who you heard about and what is coming up.</p>
+      </div>
+      <div class="cell"><div class="msgs pair">
+        <div class="col">
+          <div class="m me" data-d="900">/people</div>
+          <div class="m bot tall" data-d="4700">
+            <p lang="kn"><b>Appa</b><br>birthday<br>⏰ ಜನವರಿ 14, ಮಧ್ಯಾಹ್ನ 12:15</p><small class="g">January 14, 12:15 in the afternoon</small>
+            <p lang="kn"><b>Vikram</b><br>job interview<br>⏰ ಸೋಮವಾರ ಮಧ್ಯಾಹ್ನ 12:15</p><small class="g">Monday, 12:15 in the afternoon</small>
+            <p lang="kn"><b>Amma</b><br>ಮಂಡಿ ಆಪರೇಷನ್<br>⏰ ನಾಳೆ ಬೆಳಗ್ಗೆ 10:30</p><small class="g">knee operation · tomorrow, 10:30 in the morning</small>
+            <p lang="kn"><b>Ajji</b><br><em>ಇವತ್ತು: ಎಲ್ಲಾ normal ಅಂತೆ, ಆರು ತಿಂಗಳು ಬಿಟ್ಟು ಮತ್ತೆ ಬರಬೇಕಂತೆ</em></p><small><span class="g">Today:</span> <span class="g">Everything is normal, they said. She has to come back after six months.</span></small>
+            <p lang="kn"><b>Thatha</b><br><em>ಇವತ್ತು: ಚೆನ್ನಾಗಿದ್ದಾರೆ</em></p><small><span class="g">Today:</span> <span class="g">is doing well</span></small>
+            <p lang="kn"><em>Call ಮಾಡೋ ಮುಂಚೆ “Amma ಗೆ call ಮಾಡ್ತಿದ್ದೀನಿ” ಅಂತ ಕಳಿಸು.</em></p><small class="g">Before you call, send "I'm calling Amma".</small>
+          </div>
+        </div>
+        <div class="col">
+          <div class="m me" data-d="900">/week</div>
+          <div class="m bot" data-d="9500" data-clip="week-kn">
+            <div class="vn clip"><button type="button" class="pl" data-play="week-kn" aria-label="Play the spoken week, in Kannada"></button><span class="bars" aria-hidden="true"><i style="--h:8px"></i><i style="--h:16px"></i><i style="--h:11px"></i><i style="--h:20px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:18px"></i><i style="--h:9px"></i><i style="--h:15px"></i><i style="--h:7px"></i></span><span class="t"><span class="by">Bulbul · </span>Kannada · 0:09</span><audio controls preload="none" src="/clips/week-kn.mp3"></audio></div>
+            <b lang="kn">🗓 ಈ ವಾರ</b><span class="g gi">This week</span>
+            <div class="li sep"><b lang="kn">ಈ ವಾರ ಕೇಳಿದ್ದು</b><span class="g gi">Heard this week</span></div>
+            <div class="li"><span lang="kn">• Ajji: ಎಲ್ಲಾ normal ಅಂತೆ, ಆರು ತಿಂಗಳು ಬಿಟ್ಟು ಮತ್ತೆ ಬರಬೇಕಂತೆ</span><small>Ajji: <span class="g">Everything is normal, they said. She has to come back after six months.</span></small></div>
+            <div class="li"><span lang="kn">• Thatha: ಚೆನ್ನಾಗಿದ್ದಾರೆ</span><small class="g">Thatha: is doing well</small></div>
+            <div class="li sep"><b lang="kn">ಮುಂದೆ</b><span class="g gi">Coming up</span></div>
+            <div class="li"><span lang="kn">• Amma · ಮಂಡಿ ಆಪರೇಷನ್ · ನಾಳೆ ಬೆಳಗ್ಗೆ 10:30</span><small>Amma · <span class="g">knee operation · tomorrow, 10:30 in the morning</span></small></div>
+            <div class="li"><span lang="kn">• Vikram · job interview · ಸೋಮವಾರ ಮಧ್ಯಾಹ್ನ 12:15</span><small>Vikram · <span class="g">job interview · Monday, 12:15 in the afternoon</span></small></div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch">
+      <div class="cap">
+        <span class="mono">9 of 10</span>
+        <h2>In your language.</h2>
+        <p>It listens in 22 Indian languages and English, and speaks in eleven of them. In the others a reminder arrives as text.</p>
+      </div>
+      <div class="cell"><div class="msgs fresh">
+        <div class="day" data-d="700">Other runs · other invented families</div>
+        <div class="m bot" data-d="4600" data-clip="reminder-hi">
+          <div class="vn clip"><button type="button" class="pl" data-play="reminder-hi" aria-label="Play the spoken reminder, in Hindi"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:19px"></i><i style="--h:13px"></i><i style="--h:6px"></i><i style="--h:16px"></i><i style="--h:20px"></i><i style="--h:8px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:10px"></i></span><span class="t"><span class="by">Bulbul · </span>Hindi · 0:04</span><audio controls preload="none" src="/clips/reminder-hi.mp3"></audio></div>
+          <b lang="hi">आज Dadi की eye appointment है।</b>
+          <blockquote lang="hi">Dadi, Doctor ने क्या कहा?</blockquote>
+          <small class="g">Dadi has her eye appointment today. What did the doctor say?</small>
+        </div>
+        <div class="m bot" data-d="4500" data-clip="reminder-ta">
+          <div class="vn clip"><button type="button" class="pl" data-play="reminder-ta" aria-label="Play the spoken reminder, in Tamil"></button><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i></span><span class="t"><span class="by">Bulbul · </span>Tamil · 0:04</span><audio controls preload="none" src="/clips/reminder-ta.mp3"></audio></div>
+          <b lang="ta">இன்னைக்கு Appa-வோட eye checkup.</b>
+          <blockquote lang="ta">Appa, Eye checkup எப்படி போச்சு?</blockquote>
+          <small class="g">Appa's eye checkup is today. How did the eye checkup go?</small>
+        </div>
+        <div class="m bot" data-d="5200" data-clip="reminder-te">
+          <div class="vn clip"><button type="button" class="pl" data-play="reminder-te" aria-label="Play the spoken reminder, in Telugu"></button><span class="bars" aria-hidden="true"><i style="--h:6px"></i><i style="--h:14px"></i><i style="--h:20px"></i><i style="--h:11px"></i><i style="--h:17px"></i><i style="--h:8px"></i><i style="--h:19px"></i><i style="--h:12px"></i><i style="--h:15px"></i><i style="--h:7px"></i></span><span class="t"><span class="by">Bulbul · </span>Telugu · 0:04</span><audio controls preload="none" src="/clips/reminder-te.mp3"></audio></div>
+          <b lang="te">ఈరోజు Akka-ది job interview.</b>
+          <blockquote lang="te">Akka, ఇంటర్వ్యూ ఎలా జరిగింది?</blockquote>
+          <small class="g">Akka's job interview is today. How did the interview go?</small>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch">
+      <div class="cap">
+        <span class="mono">10 of 10</span>
+        <h2>Try it.</h2>
+        <p>The bot is open: a demo with an invented family first, then your own voice notes, a few a day.</p>
+      </div>
+      <div class="cell">
+        <div class="endcard" data-d="5400">
+          <h2>The audio of a voice note is never stored. <code>/forget</code> deletes the rest.</h2>
+          <a class="pill" href="https://t.me/kalaji_sarvam_bot?start=demo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11.5 21 3l-3.2 17-5.6-4.3-2.9 2.8.4-5L18 6.5 7.3 12.9Z"/></svg>Try it in Telegram</a>
+          <p class="micro">Free · a few notes a day · no sign-up</p>
+        </div>
+      </div>
+    </section>
+
+  </section>
+
+  <section class="row about">
+    <span class="mono">About this replay</span>
+    <p>Every line here was sent by the bot's own code, running against the real Sarvam models. A test harness stood in for Telegram and for speech-to-text. The spoken clips were made afterwards with Bulbul, from the lines the run spoke. Some buttons and the opening setup are left out for length. The English under each line is the author's. Ajji is grandmother, Thatha is grandfather, Amma is mother, Appa is father. <a href="/">Back to the front page.</a></p>
+  </section>
+
+  <div class="flag" role="img" aria-label="Yellow and red, the colours of the Karnataka flag"></div>
+</main>
+
+<footer>
+  <span>Sarvam AI Year-End Hackathon</span>
+  <span>A replay of a real run of the bot · invented family · the bot's own words · Bulbul's voice</span>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var want = /[?&]theme=(light|dark)/.exec(location.search);
+  if (want) root.dataset.theme = want[1];
+  root.classList.add("js");
+
+  var player = document.getElementById("player");
+  var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
+  var make = function (tag, cls, html) { var e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e; };
+
+  // The six clips are the bot's real voice. Their lengths in milliseconds, rounded up.
+  var CLIPS = { "reminder-kn": 3900, "briefing-kn": 5500, "week-kn": 8700, "reminder-hi": 3700, "reminder-ta": 3600, "reminder-te": 3600 };
+  // A fiftieth of a second of silence, played inside a tap so that later clips are allowed to start.
+  var SILENCE = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
+
+  // The timeline is read off the page: each part says how long it holds (data-d).
+  // A part with data-clip is spoken; its clip starts LEAD ms after the part appears
+  // and nothing else is spoken until the clip's slot is over.
+  var LEAD = 400, TAIL = 300;
+  var chEls = Array.prototype.slice.call(player.querySelectorAll(".ch"));
+  var steps = [], chapters = [], cues = [], total = 0;
+  chEls.forEach(function (ch, ci) {
+    var first = true;
+    chapters.push({ n: ci + 1, title: ch.querySelector("h2").textContent.replace(/\.$/, ""), at: total });
+    each(ch.querySelectorAll("[data-d]"), function (el) {
+      var s = { el: el, at: total, d: Number(el.dataset.d), end: el.classList.contains("endcard"), pls: el.querySelectorAll(".pl") };
+      // A chapter whose messages are marked "fresh" starts on a clean stage.
+      s.fresh = first && !!ch.querySelector(".msgs.fresh"); first = false;
+      if (el.dataset.clip) {
+        s.cue = { clip: el.dataset.clip, at: total + LEAD, slot: CLIPS[el.dataset.clip] + TAIL };
+        s.cue.end = s.cue.at + s.cue.slot;
+        cues.push(s.cue);
+      }
+      if (el.dataset.press) s.key = document.getElementById(el.dataset.press);
+      if (el.dataset.keep) s.keep = document.getElementById(el.dataset.keep);
+      steps.push(s); total += s.d;
+    });
+  });
+  var duration = total, endAt = chapters[chapters.length - 1].at;
+
+  // One audio element plays every clip. Clips are fetched whole, so they play
+  // even where the server does not answer range requests.
+  var audio = new Audio(), blobs = {}, asked = {}, audioClip = null, slotClip = null, playing = false, hold = null;
+  function fetchClip(name) {
+    if (asked[name] || !window.fetch || !window.URL) return;
+    asked[name] = true;
+    fetch("/clips/" + name + ".mp3").then(function (r) { if (!r.ok) throw 0; return r.blob(); })
+      .then(function (b) { blobs[name] = URL.createObjectURL(b); }).catch(function () {});
+  }
+  // Is a voice being heard right now? A clip that failed to load is not.
+  function live() { return !audio.paused && !audio.ended && !audio.error; }
+  function say(name, offset) {
+    audioClip = name;
+    audio.muted = false;
+    audio.src = blobs[name] || "/clips/" + name + ".mp3";
+    if (offset > 0.05) { try { audio.currentTime = offset; } catch (e) {} }
+    var p = audio.play();
+    if (p && p.catch) p.catch(function (err) {
+      if (audioClip !== name) return;
+      if (err && err.name === "NotAllowedError") setSound(false);
+      else if (!err || err.name !== "AbortError") { audio.pause(); if (hold && hold.clip === name) hold = null; }
+      mark();
+    });
+    mark();
+  }
+  function mark() {
+    each(player.querySelectorAll(".vn.clip"), function (vn) {
+      var b = vn.querySelector(".pl"), name = b.dataset.play, heard = audioClip === name && live();
+      var label = (heard ? "Pause" : "Play") + b.dataset.what;
+      vn.classList.toggle("speaking", heard || (playing && slotClip === name));
+      if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label);
+    });
+  }
+  ["play", "pause", "ended", "error"].forEach(function (e) { audio.addEventListener(e, mark); });
+  each(player.querySelectorAll(".pl"), function (b) {
+    b.dataset.what = b.getAttribute("aria-label").replace(/^Play/, "");
+    b.addEventListener("click", function (e) {
+      var name = b.dataset.play;
+      if (playing) pause();
+      if (audioClip === name && live()) audio.pause(); else say(name, 0);
+      if (e.detail > 0) b.blur();
+    });
+  });
+
+  var api = window.kalajiDemo = {
+    duration: duration,
+    chapters: chapters,
+    cues: cues.map(function (c) { return { clip: c.clip, at: c.at, slot: c.slot }; })
+  };
+
+  // With reduced motion the page stays as it is: a transcript, with play buttons.
+  var setSound = function () {}, pause = function () {};
+  if (still) return;
+
+  // From here on the transcript becomes one stage. Everything is visible if this does not run.
+  var line = make("div", "line", "<i></i>"), caps = make("div", "caps"), list = make("ol", "chs"),
+      stage = make("div", "stage"), view = make("div", "view"), reel = make("div", "reel"),
+      ctl = make("div", "ctl", '<button type="button" class="hear" id="pp"><i></i><span><b>Play</b><br><small></small></span></button>' +
+        '<button type="button" class="again" id="rs">Restart</button>' +
+        '<button type="button" class="again" id="snd">Turn sound on</button>' +
+        '<span class="soon" id="soon" aria-live="polite"></span>'),
+      poster = make("div", "poster", '<span class="mono">A replay in ten short chapters</span>' +
+        '<button type="button" class="pill" id="go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8Z"/></svg>Play with sound</button>' +
+        '<button type="button" class="again" id="go-quiet">Play without sound</button>');
+  var capEls = [], chBtns = [];
+  // A click with the mouse or a finger should not leave the focus on the button,
+  // or the next press of Space would repeat that button and not pause.
+  function letGo(e) { if (e.detail > 0 && e.currentTarget.blur) e.currentTarget.blur(); }
+  chEls.forEach(function (ch, i) {
+    var cap = ch.querySelector(".cap"), msgs = ch.querySelector(".msgs");
+    capEls.push(cap); caps.appendChild(cap);
+    if (msgs) reel.appendChild(msgs);
+    var li = make("li", ""), b = make("button", "", '<span class="n">' + (i + 1) + '</span><span class="ti">' + chapters[i].title + "</span>");
+    b.type = "button";
+    b.addEventListener("click", function (e) { go(i); letGo(e); });
+    li.appendChild(b); list.appendChild(li); chBtns.push(b);
+  });
+  list.setAttribute("aria-label", "Chapters");
+  view.appendChild(reel);
+  stage.appendChild(view);
+  stage.appendChild(player.querySelector(".endcard"));
+  stage.appendChild(poster);
+  // The chat is moved by the script only. If the browser scrolls it to follow the focus, put it back.
+  [stage, view].forEach(function (box) { box.addEventListener("scroll", function () { box.scrollTop = 0; box.scrollLeft = 0; }); });
+  [line, caps, list, stage, ctl].forEach(function (e) { player.appendChild(e); });
+  root.classList.add("tl");
+  player.classList.add("idle");
+
+  var pp = ctl.querySelector("#pp"), ppLabel = pp.querySelector("b"), clock = pp.querySelector("small"),
+      snd = ctl.querySelector("#snd"), soon = ctl.querySelector("#soon"), bar = line.firstChild;
+  var t = 0, sound = false, started = false, last = 0, raf = 0, shown = -2, chNow = -1, yNow = -1, H = 0, clockNow = "";
+
+  function fmt(ms) { var s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60); }
+  function topIn(e) { var y = 0; while (e && e !== reel) { y += e.offsetTop; e = e.offsetParent; } return y; }
+
+  // Where the chat sits for each part: the newest message rests at the foot of the
+  // stage. A message taller than the stage shows its top first, then its foot.
+  function measure() {
+    var pad = parseFloat(getComputedStyle(reel).paddingTop) || 16, prev = 0;
+    H = stage.clientHeight;
+    steps.forEach(function (s) {
+      if (s.end) { s.o1 = s.o2 = prev; s.at2 = s.at; s.top = s.h = 0; return; }
+      var top = topIn(s.el), h = s.el.offsetHeight, foot = Math.max(0, top + h + pad - H);
+      if (s.fresh) prev = Math.max(prev, top - pad);
+      s.o2 = Math.max(prev, foot);
+      s.o1 = h + pad * 2 > H ? Math.max(prev, Math.min(s.o2, top - pad)) : s.o2;
+      // data-keep names a line above that stays readable while this part arrives.
+      if (s.keep) s.o1 = Math.max(prev, Math.min(s.o1, topIn(s.keep) - pad - 6));
+      s.at2 = s.at + s.d * 0.55;
+      s.top = top; s.h = h;
+      prev = s.o2;
+    });
+    yNow = -1;
+  }
+
+  // Play buttons that have left the stage are taken out of the tab order.
+  function reach() {
+    steps.forEach(function (s, i) {
+      var seen = i <= shown && s.top + s.h > yNow + 8 && s.top < yNow + H - 8;
+      each(s.pls, function (b) { b.tabIndex = seen ? 0 : -1; });
+    });
+  }
+
+  function render() {
+    var idx = -1, i, s, moved = false;
+    for (i = 0; i < steps.length; i++) { if (steps[i].at <= t) idx = i; else break; }
+    if (idx !== shown) {
+      shown = idx; moved = true;
+      steps.forEach(function (s, i) {
+        s.el.classList.toggle("on", i <= idx);
+        if (s.key) s.key.classList.toggle("tapped", i <= idx);
+      });
+    }
+    steps.forEach(function (s) { if (s.key) s.key.classList.toggle("press", t >= s.at && t < s.at + 600); });
+    var c = -1;
+    for (i = 0; i < chapters.length; i++) if (chapters[i].at <= t) c = i;
+    if (c !== chNow) {
+      chNow = c;
+      capEls.forEach(function (cap, i) { cap.classList.toggle("now", i === c); });
+      chBtns.forEach(function (b, i) {
+        if (i === c) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+        b.classList.toggle("done", i < c);
+      });
+    }
+    var sc = null;
+    cues.forEach(function (q) { if (t >= q.at && t < q.end) sc = q.clip; });
+    if (sc !== slotClip) { slotClip = sc; mark(); }
+    if (idx >= 0) {
+      s = steps[idx];
+      var y = t >= s.at2 ? s.o2 : s.o1;
+      if (y !== yNow) { yNow = y; moved = true; reel.style.transform = "translateY(" + -y + "px)"; }
+    } else if (yNow !== 0) { yNow = 0; moved = true; reel.style.transform = "none"; }
+    if (moved) reach();
+    stage.classList.toggle("fin", t >= endAt);
+    bar.style.transform = "scaleX(" + (t / duration).toFixed(4) + ")";
+    var text = fmt(t) + " / " + fmt(duration);
+    var first = cues.length ? cues[0].at : 0;
+    var hint = sound && t < first ? "Sound is on · Kalaji speaks at " + fmt(first) : "";
+    if (soon.textContent !== hint) soon.textContent = hint;
+    if (text !== clockNow) { clockNow = text; clock.textContent = text; }
+  }
+
+  function chrome() {
+    pp.classList.toggle("playing", playing);
+    ppLabel.textContent = playing ? "Pause" : (t >= duration ? "Play again" : "Play");
+    snd.textContent = sound ? "Turn sound off" : "Turn sound on";
+    mark();
+  }
+
+  // Fetch the next two clips that are due, not all six at once.
+  function ahead(from) {
+    var n = 0;
+    cues.forEach(function (c) { if (c.at > from && n < 2) { fetchClip(c.clip); n++; } });
+  }
+
+  // Keep the voice in step with the clock after a jump, a pause or a change of sound.
+  function sync() {
+    var q = null;
+    cues.forEach(function (c) { if (t >= c.at && t < c.at + CLIPS[c.clip] - 400) q = c; });
+    if (!sound || !playing || !q) { if (!audio.paused) audio.pause(); return; }
+    var into = (t - q.at) / 1000;
+    if (audioClip === q.clip && !audio.ended && !audio.error && audio.currentTime > 0 && Math.abs(audio.currentTime - into) < 1.5) {
+      if (audio.paused) { var p = audio.play(); if (p && p.catch) p.catch(function () {}); }
+    } else say(q.clip, into);
+  }
+
+  function tick(now) {
+    raf = 0;
+    if (!playing) return;
+    var dt = Math.min(now - last, 1000);
+    last = now;
+    if (hold) {
+      // In sound mode the clock waits here until the voice has finished.
+      if (now > hold.until) audio.pause();
+      if (sound && audioClip === hold.clip && live()) { raf = requestAnimationFrame(tick); return; }
+      hold = null;
+    }
+    var next = t + dt;
+    for (var i = 0; i < cues.length; i++) {
+      var c = cues[i];
+      if (sound && t < c.at && next >= c.at) { say(c.clip, 0); ahead(c.at); }
+      if (sound && t < c.end && next >= c.end && audioClip === c.clip && live()) {
+        next = c.end - 1; hold = { clip: c.clip, until: now + Math.min(6000, CLIPS[c.clip]) };
+      }
+    }
+    t = next;
+    if (t >= duration) { t = duration; playing = false; chrome(); }
+    render();
+    if (playing) raf = requestAnimationFrame(tick);
+  }
+
+  function play() {
+    if (playing) return;
+    if (t >= duration) t = 0;
+    playing = true; last = performance.now(); hold = null;
+    // For a recorder: the moment on the page's own clock (performance.now) at which the timeline stood at zero.
+    if (api.startedAt === undefined) api.startedAt = last - t;
+    if (sound) ahead(t);
+    chrome(); render(); sync();
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+  pause = function () {
+    if (!playing) return;
+    playing = false; hold = null;
+    if (!audio.paused) audio.pause();
+    chrome();
+  };
+  function seek(ms) {
+    t = Math.max(0, Math.min(duration, Number(ms) || 0));
+    hold = null; last = performance.now();
+    if (sound) ahead(t);
+    render(); sync(); chrome();
+  }
+  setSound = function (on) {
+    sound = !!on;
+    if (sound) ahead(t);
+    chrome(); sync();
+  };
+  // Called inside a tap or a key press. Browsers let a page speak later only if it first spoke then.
+  function unlock() {
+    if (live()) return;
+    audioClip = null; audio.muted = false; audio.src = SILENCE;
+    var p = audio.play();
+    if (p && p.then) p.then(function () { if (audioClip === null) audio.pause(); }).catch(function () {});
+  }
+  function open() {
+    started = true; poster.hidden = true; player.classList.remove("idle");
+  }
+  function start(withSound) {
+    var fromPoster = poster.contains(document.activeElement);
+    open();
+    if (withSound) unlock();
+    setSound(withSound);
+    play();
+    if (fromPoster) pp.focus({ preventScroll: true });
+    var r = stage.getBoundingClientRect();
+    if (r.bottom > window.innerHeight || r.top < 60) player.scrollIntoView({ block: "start" });
+  }
+  // Going to a chapter also plays it, from a pause and from the end card alike.
+  function go(i) {
+    i = Math.max(0, Math.min(chapters.length - 1, i));
+    open(); seek(chapters[i].at); play();
+  }
+
+  poster.querySelector("#go").addEventListener("click", function () { start(true); });
+  poster.querySelector("#go-quiet").addEventListener("click", function () { start(false); });
+  pp.addEventListener("click", function () { if (!started) start(false); else if (playing) pause(); else play(); });
+  ctl.querySelector("#rs").addEventListener("click", function (e) { open(); seek(0); play(); letGo(e); });
+  snd.addEventListener("click", function (e) { if (!sound) unlock(); setSound(!sound); letGo(e); });
+  document.addEventListener("keydown", function (e) {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    var tag = e.target && e.target.tagName;
+    if (e.key === " " || e.code === "Space") {
+      if (/^(BUTTON|INPUT|TEXTAREA|SELECT|AUDIO)$/.test(tag || "")) return;
+      e.preventDefault();
+      if (!started) start(false); else if (playing) pause(); else play();
+    } else if (!started) return;
+    else if (e.key === "ArrowRight") { e.preventDefault(); go(chNow + 1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); go(t - chapters[Math.max(chNow, 0)].at > 1500 ? chNow : chNow - 1); }
+  });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) pause(); });
+  if (window.ResizeObserver) { var ro = new ResizeObserver(function () { measure(); render(); }); ro.observe(stage); ro.observe(reel); }
+  else window.addEventListener("resize", function () { measure(); render(); });
+
+  api.seek = seek; api.play = function () { open(); play(); }; api.pause = pause;
+  api.state = function () { return { t: t, playing: playing, sound: sound, now: performance.now() }; };
+
+  // For a recorder: ?autoplay=silent starts at once without the poster or sound, ?t=<ms> jumps to a time.
+  var auto = /[?&]autoplay=silent(&|$)/.test(location.search), at = /[?&]t=(\d+)/.exec(location.search);
+  if (auto) root.classList.add("rec");
+  if (at) { open(); t = Math.min(Number(at[1]), duration); }
+  measure(); render(); chrome();
+  if (auto || at) {
+    var begun = false, begin = function () {
+      if (begun) return;
+      begun = true; measure(); render();
+      if (auto) start(false);
+      else if (stage.getBoundingClientRect().bottom > window.innerHeight) player.scrollIntoView({ block: "start" });
+    };
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(begin);
+    setTimeout(begin, 2500);
+  }
+})();
+</script>
+</body>
+</html>
