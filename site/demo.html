@@ -8,7 +8,7 @@
 <meta name="description" content="Watch Kalaji work. A replay of a real run of the bot, with an invented family: you tell it once by voice note, it reminds you on the day with the question to ask, then asks you how it went.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Kannada:wdth,wght@75..125,400..800&family=Anek+Devanagari:wdth,wght@75..125,400..800&family=Anek+Tamil:wdth,wght@75..125,400..800&family=Anek+Telugu:wdth,wght@75..125,400..800&family=Anek+Bangla:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Kannada:wdth,wght@75..125,400..800&family=Anek+Devanagari:wdth,wght@75..125,400..800&family=Anek+Tamil:wdth,wght@75..125,400..800&family=Anek+Telugu:wdth,wght@75..125,400..800&family=Anek+Bangla:wdth,wght@75..125,400..800&family=Anek+Malayalam:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
 <style>
 /* The same sheet as the landing page: one frame, ruled into cells by quiet
    lines. Kumkum red is for headings and things you can press; turmeric yellow
@@ -16,7 +16,7 @@
 :root{
   --paper:#f3eee2; --sheet:#fbf8f1; --red:#a82531; --red-deep:#6e1722; --ink:#2b1517; --soft:#6b5054;
   --yellow:#e8b931; --yellow-soft:#f5e9c3; --line:#dbb5ab; --press:#a82531; --on-yellow:#2b1517; --qr-bg:#ffffff; --qr-fg:#6e1722;
-  --all:"Anek Latin","Anek Kannada","Anek Devanagari","Anek Tamil","Anek Telugu","Anek Bangla",system-ui,sans-serif;
+  --all:"Anek Latin","Anek Kannada","Anek Devanagari","Anek Tamil","Anek Telugu","Anek Bangla","Anek Malayalam",system-ui,sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Monaco,monospace;
   color-scheme:light;
 }
@@ -152,8 +152,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 .caps{grid-area:caps;display:grid;align-items:start}
 .caps .cap{grid-area:1/1;visibility:hidden;opacity:0}
 .caps .cap.now{visibility:visible;opacity:1;transition:opacity .45s ease}
-.langs{display:grid;grid-template-columns:repeat(4,1fr);margin-top:18px;max-width:460px;border:1px solid var(--red)}
-.langs a{padding:10px 6px;text-align:center;font-weight:600;font-stretch:92%;font-size:15.5px;color:var(--red-deep);text-decoration:none;border-left:1px solid var(--red);background:var(--sheet)}
+.langs{display:grid;grid-template-columns:repeat(5,auto);margin-top:18px;max-width:560px;border:1px solid var(--red)}
+.langs a{padding:10px 4px;text-align:center;font-weight:600;font-stretch:92%;font-size:15.5px;color:var(--red-deep);text-decoration:none;border-left:1px solid var(--red);background:var(--sheet)}
 .langs a:first-child{border-left:0}
 .langs a[aria-current="page"]{background:var(--yellow);color:var(--on-yellow)}
 .rec .langs{display:none}
@@ -271,7 +271,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
     <div>
       <p class="sub">This is a replay of a real run of the bot, with an invented family. The words are the bot's own and the voice is Bulbul's.</p>
       <nav class="langs" aria-label="Watch it in another language">
-        <a href="?lang=kn" data-l="kn">Kannada</a><a href="?lang=hi" data-l="hi">Hindi</a><a href="?lang=ta" data-l="ta">Tamil</a><a href="?lang=te" data-l="te">Telugu</a>
+        <a href="?lang=kn" data-l="kn">Kannada</a><a href="?lang=hi" data-l="hi">Hindi</a><a href="?lang=ta" data-l="ta">Tamil</a><a href="?lang=te" data-l="te">Telugu</a><a href="?lang=ml" data-l="ml">Malayalam</a>
       </nav>
     </div>
   </header>
@@ -631,6 +631,67 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div></div>
     </section>
 
+    <section class="ch" data-lang="ml">
+      <div class="cap">
+        <h2>Tell it once.</h2>
+        <p>A voice note in Malayalam, with English mixed in the way people speak. Kalaji answers the same way.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="500">Thu 24 Dec, 11:30 · Stockholm</div>
+        <div class="m me" data-d="2800">
+          <div class="vn"><span class="mic"></span><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">0:04</span></div>
+          <div class="big" lang="ml">അമ്മൂമ്മയ്ക്ക് ഇന്ന് eye appointment ഉണ്ട്</div>
+          <small class="g">Ammumma has an eye appointment today.</small>
+        </div>
+        <div class="turn bot" data-d="5600">
+          <div class="m bot"><span lang="ml">മനസ്സിലായി. ഞാൻ താങ്കളെ ഓർമ്മിപ്പിച്ചേക്കാം:<br>• <b>Ammumma</b>: eye appointment · ഇന്ന് ഉച്ചയ്ക്ക് 12:15</span><small class="g">Got it. I'll remind you: Ammumma, eye appointment, today at 12:15 in the afternoon.</small></div>
+          <div class="keys">
+            <div><span><span lang="ml">↩ Undo</span></span><span><span lang="ml">✎ Change</span></span></div>
+            <div><span><span lang="ml">📅 Calendar-ൽ add ചെയ്യൂ</span><small class="g">Add to calendar</small></span></div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="ml">
+      <div class="cap">
+        <h2>On the day, it speaks.</h2>
+        <p>The same day, 12:15 in Stockholm. That is 16:45 in India. The reminder is a voice note in Malayalam, with the question to ask.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="600">Thu 24 Dec, 12:15</div>
+        <div class="turn bot" data-d="7400" data-clip="reminder-ml">
+          <div class="m bot">
+            <div class="vn clip"><button type="button" class="pl" data-play="reminder-ml" aria-label="Play the spoken reminder, in Malayalam"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t"><span class="by">Bulbul · </span>Malayalam · 0:04</span><audio controls preload="none" src="/clips/reminder-ml.mp3"></audio></div>
+            <b lang="ml">ഇന്ന് Ammumma-യുടെ eye appointment ആണ്.</b><small class="g">Ammumma's eye appointment is today.</small>
+            <blockquote lang="ml">Ammumma, Eye appointment എങ്ങനെയായിരുന്നു?</blockquote><small class="g">Ammumma, how was the eye appointment?</small>
+          </div>
+          <div class="keys">
+            <div><span class="tapped" id="k-call-ml"><span lang="ml">📞 ഇപ്പോൾ തന്നെ call ചെയ്യൂ</span><small class="g">Call now</small></span><span><span lang="ml">💬 ഒരു message അയക്കൂ ↗</span><small class="g">Send a message</small></span></div>
+            <div><span><span lang="ml">പിന്നീട്</span><small class="g">Later</small></span><span><span lang="ml">Skip</span></span></div>
+          </div>
+        </div>
+        <div class="tap" data-d="900" data-press="k-call-ml">You tap <span lang="ml">📞 ഇപ്പോൾ തന്നെ call ചെയ്യൂ</span></div>
+        <div class="m bot" data-d="5000"><span lang="ml">Ammumma-നെ call ചെയ്തേ. കുറച്ചു കഴിഞ്ഞിട്ട് എങ്ങനെയായിരുന്നു എന്ന് ഞാൻ താങ്കളോട് ചോദിക്കാം.</span><small class="g">Go ahead and call Ammumma. I'll ask you in a little while how it went.</small></div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="ml">
+      <div class="cap">
+        <h2>Then it asks how it went.</h2>
+        <p>Twenty-five minutes after you tap, it comes back. Answer in your own words, or with one tap when all is well.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="600">Thu 24 Dec, 12:40</div>
+        <div class="turn bot" data-d="3400">
+          <div class="m bot"><b lang="ml">Ammumma-ക്ക് എങ്ങനെയായിരുന്നു?</b><small class="g">How did it go with Ammumma?</small></div>
+          <div class="keys"><div><span class="tapped" id="k-well-ml"><span lang="ml">👍 എല്ലാം ശരിയാണ്</span><small class="g">All is well</small></span><span><span lang="ml">ഇതുവരെ new ഒന്നുമില്ല</span><small class="g">Nothing new yet</small></span></div></div>
+        </div>
+        <div class="tap" data-d="900" data-press="k-well-ml">You tap <span lang="ml">👍 എല്ലാം ശരിയാണ്</span></div>
+        <div class="m bot" data-d="3600"><span lang="ml">കേട്ടതിൽ സന്തോഷം. Ammumma-ക്ക് വേണ്ടി ഞാൻ ഇത് കഴിഞ്ഞു.</span><small class="g">Good to hear. I'm done with this one for Ammumma.</small></div>
+      </div></div>
+    </section>
+
     <section class="ch" data-lang="all">
       <div class="cap">
         <h2>Try it.</h2>
@@ -666,18 +727,18 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   var player = document.getElementById("player");
 
   // One language at a time: ?lang=hi keeps the Hindi chapters and the last one, which all share.
-  var lang = (/[?&]lang=(kn|hi|ta|te)\b/.exec(location.search) || [0, "kn"])[1];
+  var lang = (/[?&]lang=(kn|hi|ta|te|ml)\b/.exec(location.search) || [0, "kn"])[1];
   Array.prototype.forEach.call(player.querySelectorAll(".ch[data-lang]"), function (ch) {
     if (ch.dataset.lang !== lang && ch.dataset.lang !== "all") ch.parentNode.removeChild(ch);
   });
   Array.prototype.forEach.call(document.querySelectorAll(".langs a"), function (a) { if (a.dataset.l === lang) a.setAttribute("aria-current", "page"); });
-  var whose = { hi: "Mummy", ta: "Appa", te: "Akka" }[lang];
+  var whose = { hi: "Mummy", ta: "Appa", te: "Akka", ml: "Ammumma" }[lang];
   if (whose) document.querySelector("h1.gloss").textContent = "One voice note about " + whose + ", and what Kalaji does with it.";
   var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
   var make = function (tag, cls, html) { var e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e; };
 
   // The clips are the bot's real voice. Their lengths in milliseconds, rounded up.
-  var CLIPS = { "reminder-kn": 3900, "briefing-kn": 5500, "week-kn": 8700, "reminder-hi": 3700, "reminder-ta": 3600, "reminder-te": 3600, "reminder-hi2": 4500, "reminder-te2": 4200 };
+  var CLIPS = { "reminder-kn": 3900, "briefing-kn": 5500, "week-kn": 8700, "reminder-hi": 3700, "reminder-ta": 3600, "reminder-te": 3600, "reminder-hi2": 4500, "reminder-te2": 4200, "reminder-ml": 4200 };
   // A fiftieth of a second of silence, played inside a tap so that later clips are allowed to start.
   var SILENCE = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
 

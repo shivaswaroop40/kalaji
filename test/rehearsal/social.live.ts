@@ -44,7 +44,7 @@ it("S3 Telugu", async () => {
 it("S4 Malayalam", async () => {
   const s = new Stage("S4 Malayalam", START);
   await s.claim();
-  await s.user("അമ്മൂമ്മയ്ക്ക് ഇന്ന് eye appointment ഉണ്ട്, doctor എന്താ പറയുന്നതെന്ന് നോക്കാം.");
+  await s.user("അമ്മൂമ്മയ്ക്ക് ഇന്ന് eye appointment ഉണ്ട്");
   await s.wait();
   await s.tap(1);
   await s.wait();
