@@ -110,6 +110,7 @@ it("8 one breath, four people, as transcribed", async () => {
   await s.claim();
   await s.user("ಅಜ್ಜಿದು ಇವತ್ತು ಬೆನ್ನು ನೋವು ಅಂತಿದ್ರು ಅಮ್ಮಂದು ಮಂಡಿ ಆಪರೇಷನ್ ಆಯ್ತು ಸೊ ಇನ್ನೊಂದು ನಾಲ್ಕೈದು ದಿನ ಆದ್ಮೇಲಿಂದ ಕೆಲಸ ಶುರು ಮಾಡ್ಬೋದು ಅಂತ ಹೇಳಿದ್ದಾರೆ ಚಿಕ್ಕಮ್ಮನೂ ಚೆನ್ನಾಗಿದ್ದಾರೆ ನನ್ನ ಫ್ರೆಂಡ್ ವಿಕ್ರಮ್ ಏನೋ ಹೊಸ ಕೆಲಸ ಹುಡುಕ್ತೀನಿ ಅಂತ ಹೇಳ್ತಿದ್ದಾನೆ. That's a very interesting de that I have super fund to know what's going to happen about.", { voice: true });
   await s.tap(1);
+  await s.tap(1);
   console.log(s.finish());
 });
 
@@ -142,5 +143,87 @@ it("11 with the demo switched off a stranger gets silence", async () => {
   const s = new Stage("11 Stranger silence", START, { PUBLIC_DEMO: "false" });
   await s.user("/start demo");
   await s.user("hello");
+  console.log(s.finish());
+});
+
+it("12 calendar file, and Telegram and WhatsApp buttons", async () => {
+  const s = new Stage("12 Calendar and call button", START);
+  await s.claim();
+  await s.user("ಅಜ್ಜಿಗೆ ನಾಳೆ ಬೆಳಗ್ಗೆ ಹತ್ತು ಗಂಟೆಗೆ eye checkup ಇದೆ", { voice: true });
+  await s.tap(3);
+  await s.user("Vikram has a job interview on Monday, and Amma's birthday is on January 12th every year");
+  await s.tap(5);
+  await s.user("/link ajji");
+  await s.pick("Lakshmi");
+  await s.user("/link Ajji +91 98765 43210");
+  await s.user("/link");
+  await s.user("calling Ajji");
+  await s.wait();
+  await s.tap(1);
+  await s.user("/link Vikram");
+  await s.user("12345");
+  await s.card("98765 01234", "Vikram");
+  await s.user("/unlink Ajji");
+  console.log(s.finish());
+});
+
+it("13 five people in one note: who is fine, whose day is whose", async () => {
+  const s = new Stage("13 Five people one note", "2026-12-25T12:00:00+01:00");
+  await s.claim();
+  await s.user(
+    "ಇವತ್ತು ಬೆಳಗ್ಗೆ ಅತ್ತೆಗೆ call ಮಾಡಿದ್ದೆ. ಅವರು ಹೇಳಿದ್ರು ಚೆನ್ನಾಗಿದ್ದಾರೆ, ಆದ್ರೆ ಒಂದು ಸ್ವಲ್ಪ ಏನೋ ಹಲ್ಲು ನೋವ್ತಿದೆ. So dentist ಹತ್ರ appointment ತಗೊಂಡಿದೀನಿ ಅಂತ. " +
+      "ಅಜ್ಜಿ ಹುಷಾರಾಗಿದ್ದಾರೆ, ತಾತನು ಹುಷಾರಾಗಿದ್ದಾರೆ. ದೊಡ್ಡಮ್ಮ ಹೇಳ್ತಿದ್ರು ಒಂದು ಸ್ವಲ್ಪ ಕಾಲು ನೋವಿದೆ, ಅದಕ್ಕೆ oil ಹಚ್ಕೋಬೇಕು. Oil ಇನ್ನು ಬಂದಿಲ್ಲ medical shop ಅಲ್ಲಿ. Monday... ಬರುತ್ತೆ ಅಂತ ಹೇಳಿದ್ದಾರೆ, ಅಂದ್ರು.\n" +
+      "ನನ್ನ friend ವಿಕ್ರಮ್ ಒಂದು ಹೊಸ ಕೆಲಸ fix ಆಯ್ತು.\nಆದ್ರೆ ಇನ್ನೂ joining date ಬಂದಿಲ್ಲ ಅಂತ ಹೇಳ್ದ.\nಯಾವ company ಅಂತ ಕೇಳ್ದೆ, ಅದಕ್ಕೆ ನಿನಗೆ ನಾನು Tuesday call ಮಾಡ್ತೀನಿ, ಮಾಡ್ಬಿಟ್ಟು ಎಲ್ಲಾ ಹೇಳ್ತೀನಿ ಅಂತ.",
+    { voice: true },
+  );
+  await s.tap(2);
+  await s.tap(4);
+  await s.tap(1);
+  await s.tap(1);
+  await s.user("/people");
+  console.log(s.finish());
+});
+
+it("14 Urdu: a language with no voice yet, so the reminder is text", async () => {
+  const s = new Stage("14 Urdu text only", START);
+  await s.claim();
+  await s.user("/language");
+  await s.user("امی کا کل doctor کے پاس appointment ہے");
+  await s.wait();
+  await s.tap(3);
+  await s.wait();
+  await s.user("/language Hindi");
+  await s.user("/language auto");
+  console.log(s.finish());
+});
+
+it("15 the demo in languages with no voice yet", async () => {
+  const s = new Stage("15 Demo more languages", START, { PUBLIC_DEMO: "true" });
+  await s.user("/start demo");
+  await s.tap(12); // More languages
+  await s.tap(1); // Urdu
+  await s.wait();
+  await s.user("/demo");
+  await s.tap(12);
+  await s.tap(2); // Nepali
+  await s.wait();
+  await s.user("/demo");
+  await s.tap(12);
+  await s.tap(4); // Sanskrit
+  await s.wait();
+  console.log(s.finish());
+});
+
+it("16 the demo in Marathi, Bengali and Malayalam", async () => {
+  const s = new Stage("16 Demo Marathi Bengali Malayalam", START, { PUBLIC_DEMO: "true" });
+  await s.user("/start demo");
+  await s.tap(6); // Marathi
+  await s.wait();
+  await s.user("/demo");
+  await s.tap(7); // Bengali
+  await s.wait();
+  await s.user("/demo");
+  await s.tap(5); // Malayalam
+  await s.wait();
   console.log(s.finish());
 });

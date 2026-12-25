@@ -110,7 +110,7 @@ export class Stage {
     return realFetch(url, init);
   }
 
-  private telegram(method: string, body: any): Response {
+  private async telegram(method: string, body: any): Promise<Response> {
     const field = (k: string) => (body instanceof FormData ? body.get(k) : JSON.parse(body)[k]);
     const markup = () => {
       const raw = field("reply_markup");
@@ -122,8 +122,12 @@ export class Stage {
       this.lines.push(`**Kalaji:** ${prefix}${plain(text)}${keys ? `\n\n\`${keys.replace(/\n/g, "`\n`")}\`` : ""}`, "");
       for (const row of buttons) for (const b of row) if (b.url) this.lines.push(`> ↗ ${decodeURIComponent(b.url)}`, "");
     };
-    if (method === "sendMessage" || method === "sendVoice") {
-      const msg: Sent = { id: this.nextMsg++, text: String(field(method === "sendVoice" ? "caption" : "text") ?? ""), buttons: markup() };
+    if (method === "sendDocument") {
+      const doc = (body as FormData).get("document") as unknown as File;
+      this.lines.push("**Kalaji:** 📎 _" + doc.name + "_", "", "```", (await doc.text()).replace(/\r\n /g, "").replace(/\r/g, "").trim(), "```", "");
+    }
+    if (method === "sendMessage" || method === "sendVoice" || method === "sendDocument") {
+      const msg: Sent = { id: this.nextMsg++, text: String(field(method === "sendMessage" ? "text" : "caption") ?? ""), buttons: markup() };
       this.sent.push(msg);
       show(msg.text, msg.buttons, method === "sendVoice" ? "🎙 _voice note_\n\n" : "");
       return Response.json({ ok: true, result: { message_id: msg.id } });
@@ -135,7 +139,10 @@ export class Stage {
     }
     if (method === "editMessageReplyMarkup") {
       const msg = this.sent.find((m) => m.id === field("message_id"));
-      if (msg) msg.buttons = [];
+      if (msg) {
+        msg.buttons = markup();
+        if (msg.buttons.length) this.lines.push(`_(the buttons change to)_ \`${msg.buttons.map((row) => row.map((b) => `[${b.text}]`).join(" ")).join("` `")}\``, "");
+      }
     }
     if (method === "getFile") return Response.json({ ok: true, result: { file_path: encodeURIComponent(String(field("file_id"))) } });
     return Response.json({ ok: true, result: true });
@@ -170,6 +177,18 @@ export class Stage {
         ...(opts.from ? { forward_origin: { type: "user", sender_user: { first_name: opts.from } } } : {}),
       },
     });
+  }
+
+  /** Pick a Telegram contact in the picker that "/link" opens. */
+  async pick(name: string, username?: string): Promise<void> {
+    this.lines.push(`**You** _(pick ${name} in Telegram's contact list)_`, "");
+    await this.deliver({ message: { message_id: this.nextMsg++, chat: { id: CHAT_ID, type: "private" }, users_shared: { request_id: 1, users: [{ user_id: 555001, first_name: name, username }] } } });
+  }
+
+  /** Send a contact card, the way Telegram's "share contact" does. */
+  async card(phone: string, name: string): Promise<void> {
+    this.lines.push(`**You** _(share ${name}'s contact card: ${phone})_`, "");
+    await this.deliver({ message: { message_id: this.nextMsg++, chat: { id: CHAT_ID, type: "private" }, contact: { phone_number: phone, first_name: name } } });
   }
 
   /** Tap the n-th button (counting from 1, row by row) on the newest message that has buttons. */
