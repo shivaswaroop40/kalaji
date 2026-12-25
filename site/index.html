@@ -145,13 +145,16 @@ h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;ba
 .versus{display:grid;grid-template-columns:1fr 1fr}
 .versus > div{padding:30px 32px 32px}
 .versus > div + div{border-left:1px solid var(--line);background:var(--yellow-soft)}
-.versus h3{font-size:24px;line-height:1.2;max-width:17em}
+.versus h3{font-size:24px;line-height:1.2;max-width:17em;margin-top:8px;min-height:2.4em}
+.versus > .zone{grid-column:1/-1;margin:0;max-width:none;padding:16px 32px}
 .versus svg{display:block;width:100%;max-width:440px;height:auto;margin-top:20px;overflow:visible}
 .versus svg path,.versus svg line{fill:none;stroke:var(--red);stroke-width:1.5;stroke-linecap:round}
 .versus svg .fade{stroke-dasharray:3 6;opacity:.5}
 .versus svg circle{fill:var(--sheet);stroke:var(--red);stroke-width:1.5}
 .versus svg circle.y{fill:var(--yellow)}
 .versus svg circle.r{fill:var(--red)}
+.versus svg circle.no{stroke-dasharray:3 4;opacity:.5}
+.versus svg text.no{opacity:.6}
 .versus svg text{font-family:var(--mono);font-size:13px;fill:var(--red-deep)}
 
 /* ruled rows */
@@ -182,6 +185,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   .ask-row{padding:16px 18px 6px}
   .hero,.versus,.row,.end{grid-template-columns:1fr}
   .hero > div,.versus > div,.row > *,.end > div{padding:24px 18px}
+  .versus > .zone{padding:14px 18px}
+  .versus h3{min-height:0}
   .sheet{display:flex;flex-direction:column}
   .hero{display:contents}
   .hero > div{border-bottom:1px solid var(--line)}
@@ -211,23 +216,23 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   </div>
 
   <div class="ask-row" id="top">
-    <p class="first">A Telegram bot for after a call home. Days later it asks you:</p>
+    <p class="first">Amma's test results came on Thursday. Did you ask her:</p>
     <h1 class="ask" aria-label="How did it go?"><span id="typed" lang="kn">ಹೇಗಾಯ್ತು?</span><span class="caret" aria-hidden="true"></span></h1>
     <p class="means" aria-hidden="true">How did it go?</p>
   </div>
 
   <header class="hero">
     <div class="pitch">
-      <p class="gloss">After a call home, tell Kalaji what is coming up. It tells you what to ask on the day, and remembers the answer.</p>
-      <p class="sub">You send it a voice note, the way you speak at home, in 22 Indian languages with English mixed in. <b>It does not make calls, join them or record them.</b></p>
+      <p class="gloss">Kalaji helps you remember to ask.</p>
+      <p class="sub">Tell it what is coming up at home, and on the day it tells you. Voice notes in 22 Indian languages, English mixed in. <b>It does not make or record calls.</b></p>
       <div class="kept" id="kept" role="img" aria-label="An invented example. On Sunday, after a call home, you say in Kannada and English that Amma's test results come on Thursday. On Thursday Kalaji tells you to ask Amma what the results said, then asks you how it went, and you answer: all normal, they said. Before the next call home you say: calling Amma. Kalaji answers aloud: last time, all normal.">
-        <div class="beat y" data-at="300"><span class="day">Sunday · after the call home</span>
+        <div class="beat y" data-at="300"><span class="day">Sunday · you</span>
           <div class="m me"><span class="bars" aria-hidden="true"><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:16px"></i><i style="--h:9px"></i></span><span lang="kn">ಅಮ್ಮನ test results Thursday ಬರುತ್ತೆ.</span><small>Amma's test results come Thursday.</small></div></div>
         <div class="beat" data-at="1300"><span class="day">Thursday · Kalaji</span>
           <div class="duo"><div class="m bot">Ask Amma what the results said.</div>
           <div class="m bot"><span lang="kn">ಹೇಗಾಯ್ತು?</span> How did it go?</div></div>
           <div class="m me" lang="kn">ಎಲ್ಲಾ normal ಅಂತೆ.</div></div>
-        <div class="beat r" data-at="2400"><span class="day">Before the next call home</span>
+        <div class="beat r" data-at="2400"><span class="day">Before your next call</span>
           <div class="m me">calling Amma</div>
           <div class="m bot"><span class="bars" aria-hidden="true"><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i><i style="--h:16px"></i></span>Last time <mark lang="kn">ಎಲ್ಲಾ normal ಅಂತೆ.</mark></div></div>
       </div>
@@ -342,22 +347,24 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 
   <section class="versus">
     <div>
-      <h3>A reminder rings once. Then it's on you.</h3>
+      <span class="mono">A reminder app</span>
+      <h3>Rings once. Then it's on you.</h3>
       <svg viewBox="0 0 440 84" aria-hidden="true">
-        <line x1="10" y1="34" x2="150" y2="34"/><line class="fade" x1="150" y1="34" x2="430" y2="34"/>
-        <circle cx="150" cy="34" r="9"/>
-        <text x="150" y="70" text-anchor="middle">rings</text><text x="310" y="70" text-anchor="middle">nothing</text>
+        <line x1="10" y1="34" x2="160" y2="34"/><line class="fade" x1="160" y1="34" x2="430" y2="34"/>
+        <circle cx="40" cy="34" r="9"/><circle cx="160" cy="34" r="9"/><circle class="no" cx="255" cy="34" r="9"/><circle class="no" cx="350" cy="34" r="9"/>
+        <text x="40" y="70" text-anchor="middle">you set it</text><text x="160" y="70" text-anchor="middle">it rings</text><text class="no" x="255" y="70" text-anchor="middle">nothing</text><text class="no" x="350" y="70" text-anchor="middle">nothing</text>
       </svg>
     </div>
     <div>
-      <h3>Kalaji tells you what to ask, then asks you how it went.</h3>
+      <span class="mono">Kalaji</span>
+      <h3>Tells you what to ask. Then asks how it went.</h3>
       <svg viewBox="0 0 440 84" aria-hidden="true">
         <path d="M10 34 H350 C372 34 376 12 394 12 C418 12 418 56 394 56 C376 56 372 34 350 34"/>
-        <circle class="y" cx="40" cy="34" r="9"/><circle cx="160" cy="34" r="9"/><circle cx="255" cy="34" r="9"/><circle class="r" cx="350" cy="34" r="9"/>
+        <circle class="y" cx="40" cy="34" r="9"/><circle class="y" cx="160" cy="34" r="9"/><circle class="y" cx="255" cy="34" r="9"/><circle class="r" cx="350" cy="34" r="9"/>
         <text x="40" y="70" text-anchor="middle">you say it</text><text x="160" y="70" text-anchor="middle">what to ask</text><text x="255" y="70" text-anchor="middle">asks you</text><text x="350" y="70" text-anchor="middle">next call</text>
       </svg>
-      <p class="zone"><b>Another city or another country.</b> Kalaji picks an hour when you are both awake.</p>
     </div>
+    <p class="zone"><b>Another city or another country.</b> Kalaji picks an hour when you are both awake.</p>
   </section>
 
   <section class="row">
@@ -426,8 +433,9 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   }
   if (!still) {
     if (window.IntersectionObserver) new IntersectionObserver(function (e) { seen = e[0].isIntersecting; }).observe(askRow);
-    var first = pieces(phrases[mine][1]);
-    wait(function () { erase(mine, first, first.length - 1); }, 7000);
+    // Typed once, then it rests. It no longer changes from one language to the next.
+    turns = 1; typed.textContent = "";
+    wait(function () { write(mine, pieces(phrases[mine][1]), 1); }, 350);
   }
 
   // The three moments arrive one after another, once, and stay.
