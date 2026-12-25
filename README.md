@@ -6,11 +6,11 @@ It is for people who live away from their family and call home.
 
 After a call home you send Kalaji a voice note, the way you speak at home: "ಅಮ್ಮನ test results Thursday ಬರುತ್ತೆ." On Thursday, at an hour when you are both awake, it tells you what to ask and has a message ready to send in your language. A few hours later it asks you how it went, and keeps your answer for the next call.
 
-It is a Telegram bot. You talk to it by voice note, in Kannada, Hindi, Tamil, Telugu, English or any mix of them. It listens in all 22 scheduled languages of India and English, and speaks in eleven of them ([which, and why](#languages)).
+It is a Telegram bot, and it is not on the call: it does not make, join or record calls, and only gets what you send it in the chat. You talk to it by voice note, in Kannada, Hindi, Tamil, Telugu, English or any mix of them. It listens in all 22 scheduled languages of India and English, and speaks in eleven of them ([which, and why](#languages)).
 
 **Why it needs Sarvam.** A sentence at home is half Kannada and half English. Sarvam's models take that sentence as it is spoken, work out who it is about and when, and answer aloud in the same language. Without them this would be an English reminder bot, and nobody in the family talks like that.
 
-**Why I built it.** I live in Stockholm and my family is in India. We speak Kannada with English mixed in.
+**Why I built it.** I live in Stockholm and my family is in India. We speak Kannada with English mixed in. I built Kalaji for the minute after I hang up: I tell it what is coming up at home, and it makes sure I ask about it.
 
 - Site: https://kalaji.dev
 - Demo: https://kalaji.dev/demo (a replay of a real run, with the bot's own words and voice, 1:50)
@@ -112,7 +112,7 @@ Open `https://t.me/<your_bot>?start=<SETUP_CODE>`. The first chat to do this own
 
 `npm test` runs the tests. `npm run check` type-checks.
 
-`npm run rehearse` plays twenty-eight scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
+`npm run rehearse` plays twenty-nine scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
 
 Settings are in `wrangler.toml`: your time zone and theirs, the voice and its pace, the daily limits.
 

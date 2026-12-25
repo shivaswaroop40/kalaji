@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kalaji · call home more</title>
 <meta property="og:title" content="Kalaji · call home more">
-<meta property="og:description" content="A Telegram bot for people who live away from their family. Send it a voice note the way you speak at home. It tells you what to ask, asks you how it went, and remembers the answer.">
+<meta property="og:description" content="A Telegram bot for people who live away from their family. After a call home, send it a voice note about what is coming up. It tells you what to ask on the day, and asks you later how it went. It does not make or record calls.">
 <meta property="og:image" content="https://kalaji.dev/logo-640.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23a82531%22/%3E%3Cpath d=%22M11 45C27 45 45 45 45 30C45 22 39 16 32 16C25 16 19 22 19 30C19 45 37 45 53 45%22 fill=%22none%22 stroke=%22%23fbf8f1%22 stroke-width=%225%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2211%22 cy=%2245%22 r=%226%22 fill=%22%23e8b931%22/%3E%3C/svg%3E">
-<meta name="description" content="A Telegram bot for people who live away from their family. Send it a voice note the way you speak at home. It tells you what to ask, asks you how it went, and remembers the answer.">
+<meta name="description" content="A Telegram bot for people who live away from their family. After a call home, send it a voice note about what is coming up. It tells you what to ask on the day, and asks you later how it went. It does not make or record calls.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Kannada:wdth,wght@75..125,400..800&family=Anek+Devanagari:wdth,wght@75..125,400..800&family=Anek+Tamil:wdth,wght@75..125,400..800&family=Anek+Telugu:wdth,wght@75..125,400..800&family=Anek+Bangla:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
@@ -62,6 +62,8 @@ h1.ask{font-weight:800;font-stretch:125%;font-size:clamp(30px,9.4vw,112px);line-
 h1.ask span{line-height:inherit}
 h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;background:var(--red);vertical-align:-.04em;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
+.first{font-weight:600;font-stretch:108%;font-size:clamp(17px,1.7vw,21px);line-height:1.25;color:var(--ink);margin-bottom:2px;max-width:28em}
+.sub b{font-weight:600;color:var(--ink)}
 .means{font-weight:600;font-stretch:108%;font-size:clamp(17px,1.7vw,21px);line-height:1.2;color:var(--soft);margin-top:-2px;padding-bottom:10px}
 
 /* hero: what it is on the left, the proof on the right */
@@ -209,14 +211,15 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   </div>
 
   <div class="ask-row" id="top">
+    <p class="first">A Telegram bot for after a call home. Days later it asks you:</p>
     <h1 class="ask" aria-label="How did it go?"><span id="typed" lang="kn">ಹೇಗಾಯ್ತು?</span><span class="caret" aria-hidden="true"></span></h1>
     <p class="means" aria-hidden="true">How did it go?</p>
   </div>
 
   <header class="hero">
     <div class="pitch">
-      <p class="gloss">Call home more. Kalaji tells you what to ask, and remembers the answer.</p>
-      <p class="sub">For anyone who lives away from family. Speak to it the way you speak at home, in 22 Indian languages with English mixed in.</p>
+      <p class="gloss">After a call home, tell Kalaji what is coming up. It tells you what to ask on the day, and remembers the answer.</p>
+      <p class="sub">You send it a voice note, the way you speak at home, in 22 Indian languages with English mixed in. <b>It does not make calls, join them or record them.</b></p>
       <div class="kept" id="kept" role="img" aria-label="An invented example. On Sunday, after a call home, you say in Kannada and English that Amma's test results come on Thursday. On Thursday Kalaji tells you to ask Amma what the results said, then asks you how it went, and you answer: all normal, they said. Before the next call home you say: calling Amma. Kalaji answers aloud: last time, all normal.">
         <div class="beat y" data-at="300"><span class="day">Sunday · after the call home</span>
           <div class="m me"><span class="bars" aria-hidden="true"><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:16px"></i><i style="--h:9px"></i></span><span lang="kn">ಅಮ್ಮನ test results Thursday ಬರುತ್ತೆ.</span><small>Amma's test results come Thursday.</small></div></div>
@@ -359,12 +362,12 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 
   <section class="row">
     <span class="mono">Why I built it</span>
-    <p>I live in Stockholm. My family is in India, and we speak Kannada with English mixed in. Kalaji is built for calls like ours.</p>
+    <p>I live in Stockholm. My family is in India, and we speak Kannada with English mixed in. I built Kalaji for the minute after I hang up: I tell it what is coming up at home, and it makes sure I ask about it. It is never on the call, and it never hears or records one.</p>
   </section>
 
   <section class="row">
     <span class="mono">Privacy</span>
-    <p>Kalaji keeps what you tell it as text: a name, what is happening, the day, and what you said afterwards. The audio of a voice note is dropped once it has been turned into text. <code>/forget</code> deletes all of it, and Kalaji never messages anyone but you. Your words are processed by Sarvam, an Indian AI company, and kept on Cloudflare. They are not end-to-end encrypted the way WhatsApp is. It runs on one person's hackathon credits, so there is a limit of a few notes a day. To run a copy of your own, <a href="https://github.com/shivaswaroop40/kalaji">the code is on GitHub</a>.</p>
+    <p>Kalaji does not make, join or record calls. It only gets what you send it in the chat. It keeps that as text: a name, what is happening, the day, and what you said afterwards. The audio of a voice note is dropped once it has been turned into text. <code>/forget</code> deletes all of it, and Kalaji never messages anyone but you. Your words are processed by Sarvam, an Indian AI company, and kept on Cloudflare. They are not end-to-end encrypted the way WhatsApp is. It runs on one person's hackathon credits, so there is a limit of a few notes a day. To run a copy of your own, <a href="https://github.com/shivaswaroop40/kalaji">the code is on GitHub</a>.</p>
   </section>
 
   <section class="end">
