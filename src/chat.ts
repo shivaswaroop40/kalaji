@@ -299,7 +299,7 @@ export class ChatStore extends DurableObject<Env> {
         return;
       }
       if (!m) return;
-      if (text.startsWith("/start") || text === "/demo") return this.pickDemo("<b>ಕಾಳಜಿ · Kalaji</b>\n\nTell me once about someone, and I'll remind you to ask how it went.\n\nThis is a demo with an invented family. See it in your language:");
+      if (text.startsWith("/start") || text === "/demo") return this.pickDemo("<b>ಕಾಳಜಿ · Kalaji</b>\n\nTell me once about someone, and I'll remind you to ask how it went.\n\nOnly the demo is open at the moment, so your own voice notes won't be saved yet. It uses an invented family. See it in your language:");
       const waiting = this.awaiting();
       if (waiting?.kind === "outcome") return this.onOutcome(waiting, text || "🎤", m.message_id, false);
       return void (await this.say(DEMO_ONLY));
