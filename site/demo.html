@@ -52,6 +52,7 @@ h1,h2,h3{color:var(--red-deep);font-weight:700;font-stretch:112%;letter-spacing:
 .bar .name{font-weight:800;font-size:24px;color:var(--red-deep);gap:12px;text-decoration:none}
 .bar .name .mark{width:34px;height:34px;flex:none}
 .bar .name small{font-family:var(--mono);font-size:12.5px;font-weight:400;color:var(--soft);letter-spacing:.04em;text-transform:uppercase}
+.bar .name small i{font-style:normal;text-transform:none;font-size:13.5px}
 .bar .go{border-left:1px solid var(--line);font-weight:700;text-decoration:none;color:var(--on-yellow);background:var(--yellow)}
 
 /* what this page is, said plainly */
@@ -215,7 +216,8 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 @media (max-width:860px){
   body{padding:10px}
   .bar > *{padding:11px 18px}
-  .bar .name small{display:none}
+  .bar .name small span{display:none}
+  @media (max-width:380px){.bar .name small{display:none}}
   .intro,.ch,.row{grid-template-columns:1fr}
   .intro > div,.row > *{padding:20px 18px}
   .intro > div + div{border-left:0;padding-top:0}
@@ -260,7 +262,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 
 <main class="sheet">
   <div class="bar">
-    <a class="name" href="/"><svg class="mark" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#a82531"/><path d="M11 45C27 45 45 45 45 30C45 22 39 16 32 16C25 16 19 22 19 30C19 45 37 45 53 45" fill="none" stroke="#fbf8f1" stroke-width="5" stroke-linecap="round"/><circle cx="11" cy="45" r="6" fill="#e8b931"/></svg><span lang="kn">ಕಾಳಜಿ</span><small>Kalaji · Kannada for care</small></a>
+    <a class="name" href="/"><svg class="mark" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#a82531"/><path d="M11 45C27 45 45 45 45 30C45 22 39 16 32 16C25 16 19 22 19 30C19 45 37 45 53 45" fill="none" stroke="#fbf8f1" stroke-width="5" stroke-linecap="round"/><circle cx="11" cy="45" r="6" fill="#e8b931"/></svg><span lang="kn">ಕಾಳಜಿ</span><small><i>kaa-Luh-jee</i><span> · Kannada for care</span></small></a>
     <a class="go" href="https://t.me/kalaji_sarvam_bot?start=demo">Try it</a>
   </div>
 
@@ -290,7 +292,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
         <div class="m me" data-d="4600" data-clip="note-kn">
           <div class="vn clip"><button type="button" class="pl" data-play="note-kn" aria-label="Play the voice note, in Kannada"></button><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i><i style="--h:8px"></i><i style="--h:18px"></i></span><span class="t">You · 0:04</span><audio controls preload="none" src="/clips/note-kn.mp3"></audio></div>
           <div class="big" lang="kn">ಅಜ್ಜಿಗೆ ನಾಳೆ ಬೆಳಗ್ಗೆ ಹತ್ತು ಗಂಟೆಗೆ eye checkup ಇದೆ</div>
-          <small class="say">aj-ji-ge naa-le be-lag-ge hat-tu gan-te-ge eye checkup i-de</small>
+          <small class="say">aj-ji-ge naa-Le be-Lag-ge hat-tu gan-te-ge eye checkup i-de</small>
           <small class="g">Ajji has an eye checkup tomorrow at ten in the morning.</small>
         </div>
         <div class="m bot" data-d="2600">
@@ -522,7 +524,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
         <div class="m me" data-d="3600" data-clip="note-ta">
           <div class="vn clip"><button type="button" class="pl" data-play="note-ta" aria-label="Play the voice note, in Tamil"></button><span class="bars" aria-hidden="true"><i style="--h:9px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:19px"></i><i style="--h:7px"></i><i style="--h:14px"></i><i style="--h:18px"></i><i style="--h:8px"></i><i style="--h:15px"></i><i style="--h:11px"></i></span><span class="t">You · 0:03</span><audio controls preload="none" src="/clips/note-ta.mp3"></audio></div>
           <div class="big" lang="ta">அப்பாவுக்கு நாளைக்கு eye checkup இருக்கு</div>
-          <small class="say">ap-paa-vuk-ku naa-laik-ku eye checkup i-ruk-ku</small>
+          <small class="say">ap-paa-vuk-ku naa-Laik-ku eye checkup i-ruk-ku</small>
           <small class="g">Appa has an eye checkup tomorrow.</small>
         </div>
         <div class="turn bot" data-d="5600">
