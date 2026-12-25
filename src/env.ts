@@ -1,0 +1,28 @@
+export interface Env {
+  CHAT: DurableObjectNamespace;
+  IP_LIMIT: RateLimit; // per visitor, on everything that is not Telegram
+  CHAT_LIMIT: RateLimit; // per Telegram chat
+
+  // Secrets (wrangler secret put …)
+  SARVAM_API_KEY: string;
+  TELEGRAM_BOT_TOKEN: string;
+  WEBHOOK_SECRET: string; // Telegram sends this back in a header on every update
+  SETUP_CODE: string; // "/start <code>" makes a chat the owner of this copy
+
+  // Plain settings (wrangler.toml)
+  HOME_TZ: string;
+  THEIR_TZ: string;
+  PUBLIC_DEMO?: string; // "true" lets anyone run /demo with the invented family
+  DAILY_MEMO_CAP?: string;
+  DAILY_GLOBAL_CAP?: string; // calls to Sarvam across everyone, per day
+  TTS_MODEL?: string;
+  TTS_SPEAKER?: string;
+  TTS_PACE?: string;
+}
+
+export function sameString(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}

@@ -1,0 +1,8 @@
+# Copy to .dev.vars for local runs, and set each one as a secret before deploying:
+#   npx wrangler secret put SARVAM_API_KEY
+SARVAM_API_KEY=""
+TELEGRAM_BOT_TOKEN=""
+# Any long random string. Telegram sends it back on every update so nobody else can post to the webhook.
+WEBHOOK_SECRET=""
+# Any long random string. Whoever opens t.me/<your bot>?start=<this> first becomes the owner.
+SETUP_CODE=""
