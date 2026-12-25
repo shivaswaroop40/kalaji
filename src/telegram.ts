@@ -17,6 +17,10 @@ export interface TgMessage {
   /** Present when the message was forwarded from someone else. */
   forward_origin?: { type: string; sender_user?: { first_name?: string }; sender_user_name?: string };
   reply_to_message?: { message_id: number };
+  /** The person picked a contact after tapping a "choose a contact" button. */
+  users_shared?: { request_id: number; users: { user_id: number; first_name?: string; username?: string }[] };
+  /** A contact card the person chose to send. The bot never sees the address book itself. */
+  contact?: { phone_number: string; first_name?: string; last_name?: string; user_id?: number };
 }
 
 export interface TgUpdate {
@@ -75,6 +79,11 @@ export async function editText(env: Env, chatId: number, messageId: number, html
   );
 }
 
+/** Swap the buttons under a message for another set, leaving its text as it is. */
+export async function setButtons(env: Env, chatId: number, messageId: number, buttons: Button[][]): Promise<void> {
+  await call(env, "editMessageReplyMarkup", JSON.stringify({ chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: buttons } }), true);
+}
+
 export async function clearButtons(env: Env, chatId: number, messageId: number): Promise<void> {
   await call(env, "editMessageReplyMarkup", JSON.stringify({ chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }), true);
 }
@@ -92,6 +101,32 @@ export async function sendVoice(env: Env, chatId: number, ogg: Uint8Array, opts:
   if (extra.reply_markup) form.append("reply_markup", JSON.stringify(extra.reply_markup));
   const msg = await call<TgMessage>(env, "sendVoice", form, false);
   return msg?.message_id ?? null;
+}
+
+/** A small file, such as a calendar entry. */
+export async function sendFile(env: Env, chatId: number, bytes: Uint8Array, name: string, mime: string, opts: SendOptions = {}): Promise<number | null> {
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  form.append("document", new Blob([bytes], { type: mime }), name);
+  const extra = extras(opts);
+  if (opts.caption) {
+    form.append("caption", opts.caption);
+    form.append("parse_mode", "HTML");
+  }
+  if (extra.reply_markup) form.append("reply_markup", JSON.stringify(extra.reply_markup));
+  const msg = await call<TgMessage>(env, "sendDocument", form, false);
+  return msg?.message_id ?? null;
+}
+
+/** Ask the person to pick one of their Telegram contacts. Telegram shows its own picker; the bot sees only the one they choose. */
+export async function askForContact(env: Env, chatId: number, html: string, label: string, requestId: number): Promise<void> {
+  const keyboard = [[{ text: label, request_users: { request_id: requestId, user_is_bot: false, max_quantity: 1, request_name: true, request_username: true } }]];
+  await call(env, "sendMessage", JSON.stringify({ chat_id: chatId, text: html, parse_mode: "HTML", reply_markup: { keyboard, resize_keyboard: true, one_time_keyboard: true } }), true);
+}
+
+/** A plain message that also takes the contact picker away. */
+export async function sendAndHideKeyboard(env: Env, chatId: number, html: string): Promise<void> {
+  await call(env, "sendMessage", JSON.stringify({ chat_id: chatId, text: html, parse_mode: "HTML", reply_markup: { remove_keyboard: true } }), true);
 }
 
 export async function answerCallback(env: Env, id: string, text?: string): Promise<void> {

@@ -6,6 +6,7 @@
 //   bulbul         text-to-speech   speaks the nudge
 
 import type { Env } from "./env";
+import { KANNADA_ENDINGS, sameName, settleName } from "./names";
 import { splitOgg, isOgg } from "./ogg";
 import { calendarLines, settleDate } from "./time";
 
@@ -16,12 +17,14 @@ export class OverBudget extends Error {}
 
 /**
  * Every call to Sarvam is counted against one daily total, kept by the store named "global",
- * so no person and no crowd can run up the bill. If the counter cannot be reached the call goes ahead.
+ * so no person and no crowd can run up the bill. Calls made for guests are also counted against
+ * a smaller total of their own, so a crowd cannot use up the owner's share.
+ * If the counter cannot be reached the call goes ahead.
  */
 async function charge(env: Env): Promise<void> {
   let res: Response;
   try {
-    res = await env.CHAT.get(env.CHAT.idFromName("global")).fetch("https://chat/spend");
+    res = await env.CHAT.get(env.CHAT.idFromName("global")).fetch(`https://chat/spend${env.GUEST ? "?guest=1" : ""}`);
   } catch {
     return;
   }
@@ -41,10 +44,22 @@ async function postJson<T>(env: Env, path: string, body: unknown): Promise<T> {
 
 // ---- Saaras: speech to text ------------------------------------------------
 
+/** Every language Saaras can hear: the 22 scheduled languages of India, and English. */
 export const LANGUAGES: Record<string, string> = {
   "kn-IN": "Kannada", "hi-IN": "Hindi", "ta-IN": "Tamil", "te-IN": "Telugu", "ml-IN": "Malayalam", "mr-IN": "Marathi",
   "bn-IN": "Bengali", "gu-IN": "Gujarati", "pa-IN": "Punjabi", "od-IN": "Odia", "en-IN": "English",
+  "as-IN": "Assamese", "ur-IN": "Urdu", "ne-IN": "Nepali", "kok-IN": "Konkani", "ks-IN": "Kashmiri", "sd-IN": "Sindhi",
+  "sa-IN": "Sanskrit", "sat-IN": "Santali", "mni-IN": "Manipuri", "brx-IN": "Bodo", "mai-IN": "Maithili", "doi-IN": "Dogri",
 };
+
+/**
+ * The eleven languages Sarvam covers end to end. Bulbul has a voice for these, Mayura writes
+ * them the everyday way with English words mixed in, and the text detector knows them.
+ * In the other twelve Kalaji still listens and remembers, but a reminder arrives as text,
+ * and its set phrases come from Sarvam Translate, which writes formally.
+ */
+const FULL = new Set(["kn-IN", "hi-IN", "ta-IN", "te-IN", "ml-IN", "mr-IN", "bn-IN", "gu-IN", "pa-IN", "od-IN", "en-IN"]);
+export const canSpeak = (lang: string): boolean => FULL.has(lang);
 
 /**
  * Transcribe a Telegram voice note and report which language it was in.
@@ -110,6 +125,8 @@ export async function transcribe(env: Env, audio: Uint8Array): Promise<{ text: s
 /** Which language a typed message is in. Null if Sarvam cannot say. */
 export async function detectLanguage(env: Env, text: string): Promise<string | null> {
   try {
+    const byScript = languageOfScript(text);
+    if (byScript) return byScript;
     const data = await postJson<{ language_code?: string }>(env, "/text-lid", { input: text.slice(0, 500) });
     return data.language_code && LANGUAGES[data.language_code] ? data.language_code : null;
   } catch {
@@ -149,7 +166,9 @@ async function callTool<T>(env: Env, system: string, user: string, name: string,
     const data = await postJson<ChatResponse>(env, "/v2/chat/completions", {
       model: "sarvam-105b",
       reasoning_effort: "none",
-      temperature: attempt === 0 ? 0.2 : 0.4,
+      // The first try is as repeatable as the model allows: the same memo should be read the same way twice.
+      temperature: attempt === 0 ? 0 : 0.4,
+      seed: 7,
       max_tokens: 1500,
       messages: [
         { role: "system", content: system },
@@ -199,23 +218,88 @@ const DAY_WORDS = /^(today|tomorrow|yesterday|ಇವತ್ತು|ನಾಳೆ|�
 const MONTHS = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*$/i;
 
 /** "January 14ಕ್ಕೆ birthday" names the matter and the day; only the matter is wanted. */
+const DAY_STEMS = [
+  "ಇವತ್ತ", "ನಾಳೆ", "ನಾಳಿನ", "ನಿನ್ನೆ", "ಇಂದಿನ",
+  "இன்னைக்கு", "இன்னிக்கு", "இன்று", "இன்றைய", "நாளை", "நேத்து", "நேற்று", "நேற்றைய",
+  "ఈరోజు", "ఇవాళ", "రేపు", "రేపటి", "నిన్నటి",
+  "उद्या", "आजच", "कालच",
+  "ഇന്ന്", "ഇന്നത്തെ", "നാളെ", "നാളത്തെ", "ഇന്നലെ",
+  "আগামীকাল", "গতকাল", "আজকে", "আজকের", "কালকে", "কালকের",
+  "આવતીકાલ", "ગઈકાલ", "આજન", "કાલે", "ਭਲਕੇ", "ଆଜି", "କାଲି",
+];
+// Whole words only. నిన్న is "yesterday" and నిన్ను is "you"; आज is "today" and आजी is a grandmother.
+const DAY_EXACT = /^(today|tomorrow|yesterday|tonight|ಇಂದು|నిన్న|आज|कल|काल|আজ|কাল|આજે|ਅੱਜ|ਕੱਲ੍ਹ|آج|کل)$/i;
+/**
+ * True when a sentence names a day relative to when it was said. "How did tomorrow's appointment go?"
+ * is wrong by the time it is asked, so such a question is never kept for later.
+ */
+export function namesADay(text: string): boolean {
+  if (/ఈ\s+రోజు/.test(text)) return true;
+  return text.split(/[\s,.?!।۔؟،"'’“”()]+/).some((w) => DAY_EXACT.test(w) || DAY_STEMS.some((stem) => w.startsWith(stem)));
+}
+/**
+ * The English question, with the day taken out: "How did tomorrow's interview go?" is asked after
+ * tomorrow has passed. A day word is only cut where the sentence stands without it.
+ */
+export function withoutDay(ask: string): string {
+  return ask
+    .replace(/\b(today|tomorrow|yesterday|tonight)['’]s\b/gi, "the")
+    .replace(/\b(go|say|said|well|happen|happened|out)\s+(today|tomorrow|yesterday|tonight)(?=[?.!]*$)/i, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function withoutDate(titleOwn: string): string {
   const words = titleOwn.trim().split(/\s+/).filter((w) => !/\d/.test(w) && !MONTHS.test(w) && !DAY_WORDS.test(w));
   // More than four words is a sentence, not a name for the matter: better none than that.
   return words.length > 4 ? "" : words.join(" ");
 }
 
+const DEVANAGARI = /[\u0900-\u097f]/;
+const BENGALI = /[\u0980-\u09ff]/;
+const ARABIC = /[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc]/;
+const OL_CHIKI = /[\u1c50-\u1c7f]/;
+const MEITEI = /[\uabc0-\uabff\uaae0-\uaaff]/;
+/** The script each language is written in here. Sindhi is Devanagari and Manipuri is Meitei Mayek, as Sarvam writes them. */
 const SCRIPTS: Record<string, RegExp> = {
-  "hi-IN": /[\u0900-\u097f]/, "mr-IN": /[\u0900-\u097f]/, "bn-IN": /[\u0980-\u09ff]/, "pa-IN": /[\u0a00-\u0a7f]/, "gu-IN": /[\u0a80-\u0aff]/,
-  "od-IN": /[\u0b00-\u0b7f]/, "ta-IN": /[\u0b80-\u0bff]/, "te-IN": /[\u0c00-\u0c7f]/, "kn-IN": /[\u0c80-\u0cff]/, "ml-IN": /[\u0d00-\u0d7f]/,
+  "hi-IN": DEVANAGARI, "mr-IN": DEVANAGARI, "ne-IN": DEVANAGARI, "kok-IN": DEVANAGARI, "mai-IN": DEVANAGARI, "doi-IN": DEVANAGARI,
+  "sa-IN": DEVANAGARI, "brx-IN": DEVANAGARI, "sd-IN": DEVANAGARI, "bn-IN": BENGALI, "as-IN": BENGALI,
+  "pa-IN": /[\u0a00-\u0a7f]/, "gu-IN": /[\u0a80-\u0aff]/, "od-IN": /[\u0b00-\u0b7f]/, "ta-IN": /[\u0b80-\u0bff]/,
+  "te-IN": /[\u0c00-\u0c7f]/, "kn-IN": /[\u0c80-\u0cff]/, "ml-IN": /[\u0d00-\u0d7f]/,
+  "ur-IN": ARABIC, "ks-IN": ARABIC, "sat-IN": OL_CHIKI, "mni-IN": MEITEI,
 };
+const ANY_SCRIPT = /[\u0900-\u0d7f\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc\u1c50-\u1c7f\uabc0-\uabff\uaae0-\uaaff]/;
+
+/** True when the text has letters of any script an Indian language is written in, other than Latin. */
+export function hasOwnScript(text: string): boolean {
+  return ANY_SCRIPT.test(text);
+}
 
 /** True if every Indian-script letter in the text belongs to the script of that language. */
 export function inScriptOf(text: string, lang: string): boolean {
-  if (lang === "en-IN") return !/[\u0900-\u0d7f]/.test(text);
+  if (lang === "en-IN") return !ANY_SCRIPT.test(text);
   const own = SCRIPTS[lang];
   if (!own) return false;
-  return [...text].every((ch) => !/[\u0900-\u0d7f]/.test(ch) || own.test(ch));
+  return [...text].every((ch) => !ANY_SCRIPT.test(ch) || own.test(ch));
+}
+
+/**
+ * A guess at the language of typed text from its script alone, for the scripts that settle it.
+ * Sarvam's detector knows eleven languages; this covers Urdu, Santali, Manipuri and Assamese.
+ * The languages that share Devanagari cannot be told apart this way.
+ */
+export function languageOfScript(text: string): string | null {
+  // One borrowed phrase settles nothing: most of the words have to be in the script. Marks and digits are not words.
+  const words = text.split(/\s+/).filter((w) => /\p{L}/u.test(w));
+  const inScript = (script: RegExp) => words.filter((w) => [...w].some((ch) => /\p{L}/u.test(ch) && script.test(ch)));
+  const mostly = (script: RegExp) => inScript(script).length * 2 > words.length;
+  if (mostly(OL_CHIKI)) return "sat-IN";
+  if (mostly(MEITEI)) return "mni-IN";
+  if (mostly(ARABIC)) return "ur-IN";
+  // ৰ and ৱ are written in Assamese and not in Bengali. One of them in a long text may be a slip.
+  const assamese = (text.match(/[\u09f0\u09f1]/g) ?? []).length;
+  if (mostly(BENGALI) && (assamese >= 2 || (assamese === 1 && inScript(BENGALI).length <= 4))) return "as-IN";
+  return null;
 }
 
 /** News about someone that needs no reminder: "Thatha is fine". Kept so it can be said back before a call. */
@@ -224,20 +308,135 @@ export function inScriptOf(text: string, lang: string): boolean {
  * that word nor the Latin name is in what was said, the person was made up.
  */
 export function named(entry: { person?: unknown; person_own?: unknown }, transcript: string): boolean {
+  return mentions(entry, transcript).length > 0;
+}
+
+/** Every place in the memo where that person is mentioned, as positions in the text. */
+export function mentions(entry: { person?: unknown; person_own?: unknown }, transcript: string): number[] {
   const memo = transcript.toLowerCase();
   const own = typeof entry.person_own === "string" ? entry.person_own.trim().toLowerCase() : "";
   const latin = typeof entry.person === "string" ? entry.person.trim().toLowerCase() : "";
-  // The ending changes with the sentence (ಅಜ್ಜಿ, ಅಜ್ಜಿದು, ಅಜ್ಜಿಗೆ), so the word is also tried without its last letters.
-  // A match that stops just before a vowel sign is a different word: ಅಜ್ಜ is not in ಅಜ್ಜಿದು.
+  const kannada = /[\u0c80-\u0cff]/.test(own);
+  // The ending changes with the sentence (ಅಜ್ಜಿ, ಅಜ್ಜಿದು, ಅಜ್ಜಿಗೆ), so the word is also looked for without the one it has.
+  // In Kannada what follows the word must be nothing or an ending: ಅಮ್ಮ is not in ಅಮ್ಮಮ್ಮ, nor ರವಿ in ರವಿವಾರ.
+  // Elsewhere a match that stops just before a vowel sign is a different word.
   const vowelSign = /[\u093e-\u094c\u0bbe-\u0bcc\u0c3e-\u0c4c\u0cbe-\u0ccc\u0d3e-\u0d4c]/;
-  const found = (word: string): boolean => {
-    for (let at = memo.indexOf(word); at >= 0; at = memo.indexOf(word, at + 1)) {
-      if (!vowelSign.test(memo.charAt(at + word.length))) return true;
+  const rest = (i: number) => (/^[\p{L}\p{M}\u200c\u200d]*/u.exec(memo.slice(i))?.[0] ?? "").replace(/[\u200c\u200d]/g, "");
+  const all = (word: string): number[] => {
+    const at: number[] = [];
+    for (let i = memo.indexOf(word); i >= 0; i = memo.indexOf(word, i + 1)) {
+      const after = i + word.length;
+      if (kannada ? rest(after) === "" || KANNADA_ENDINGS.includes(rest(after)) || ["ನ", "ಯ"].includes(rest(after)) : !vowelSign.test(memo.charAt(after))) at.push(i);
     }
-    return false;
+    return at;
   };
-  if (own.length >= 2 && (found(own) || (own.length >= 6 && found(own.slice(0, -2))))) return true;
-  return latin.length >= 3 && memo.includes(latin);
+  let at: number[] = [];
+  if (own.length >= 2) at = all(own);
+  // The same person with another ending elsewhere in the memo: ಅಮ್ಮನಿಗೆ here, ಅಮ್ಮ there.
+  const bare = own.replace(/[\u200c\u200d]/g, "");
+  for (const ending of KANNADA_ENDINGS) {
+    if (!bare.endsWith(ending)) continue;
+    const stem = bare.slice(0, bare.length - ending.length);
+    if ([...stem].length < 3 || stem.endsWith("\u0c82")) continue;
+    at = [...new Set([...at, ...all(stem)])].sort((a, b) => a - b);
+    break;
+  }
+  if (at.length === 0 && !kannada && own.length >= 6) at = all(own.slice(0, -2));
+  if (at.length === 0 && latin.length >= 3) for (let i = memo.indexOf(latin); i >= 0; i = memo.indexOf(latin, i + 1)) at.push(i);
+  return at;
+}
+
+/**
+ * Words belong to the person they were said about. In a memo about several people the model sometimes
+ * hands one person's "Monday", or one person's back pain, to someone else. Words stay with whoever is
+ * named in their sentence; failing that, with the last person named before them or the one named in
+ * the sentence that follows. Returns true when the words are this person's, or when it cannot tell.
+ */
+export function ownsWords(entry: { person: string; person_own?: string }, words: string, people: { person: string; person_own?: string }[], transcript: string): boolean {
+  return whoseWords(entry, words, people, transcript) === "mine";
+}
+
+/**
+ * "mine" when the words are this person's or it cannot be told; "named" when their sentence names someone
+ * else on the list and not this person; "guessed" when no one is named there and someone else was named last.
+ */
+export function whoseWords(entry: { person: string; person_own?: string }, words: string, people: { person: string; person_own?: string }[], transcript: string): "mine" | "named" | "guessed" {
+  const phrase = words.trim().toLowerCase();
+  if (!phrase) return "mine";
+  // A forwarded message is its sender speaking: "mine is on Thursday" is theirs, whoever else the sentence names.
+  const sender = /^\[This message was sent to the speaker by (.+?)\. The words below/.exec(transcript)?.[1] ?? "";
+  if (sender && (sender.toLowerCase() === entry.person.toLowerCase() || sameName(sender, entry.person))) return "mine";
+  // The English rendering at the end of a mixed-language memo names nobody the way the memo does, so it is left out.
+  const tail = transcript.indexOf("\n[The same in English:");
+  const memo = (tail >= 0 ? transcript.slice(0, tail) : transcript).toLowerCase();
+  // In a forwarded message "I" and "my" are the sender, whom no sentence names.
+  const forwarded = transcript.startsWith("[This message was sent");
+  const spots: number[] = [];
+  for (let i = memo.indexOf(phrase); i >= 0; i = memo.indexOf(phrase, i + 1)) spots.push(i);
+  // The model put it in other words than the speaker did: nothing to check it against.
+  if (spots.length === 0) return "mine";
+  const who = new Map<string, number[]>();
+  for (const p of people) who.set(p.person.toLowerCase(), [...(who.get(p.person.toLowerCase()) ?? []), ...mentions(p, transcript)]);
+  if (who.size <= 1) return "mine";
+  const me = entry.person.toLowerCase();
+  const stop = /[.?!।۔؟᱾꯫\n]/;
+  const namedIn = (from: number, to: number) => [...who].filter(([, at]) => at.some((i) => i >= from && i < to)).map(([name]) => name);
+  let named = false;
+  for (const spot of spots) {
+    let start = spot;
+    while (start > 0 && !stop.test(memo.charAt(start - 1))) start--;
+    let end = spot;
+    while (end < memo.length && !stop.test(memo.charAt(end))) end++;
+    const here = namedIn(start, end);
+    if (here.length) {
+      if (here.includes(me)) return "mine";
+      named = true;
+      continue;
+    }
+    if (forwarded) return "mine";
+    let last = -1;
+    let before = "";
+    for (const [name, at] of who) for (const i of at) if (i < start && i > last) [last, before] = [i, name];
+    let next = end;
+    while (next < memo.length && stop.test(memo.charAt(next))) next++;
+    let nextEnd = next;
+    while (nextEnd < memo.length && !stop.test(memo.charAt(nextEnd))) nextEnd++;
+    if (!before || before === me || namedIn(next, nextEnd).includes(me)) return "mine";
+  }
+  return named ? "named" : "guessed";
+}
+
+/** The day the model gave an entry must be a day the memo gave that person. */
+export function ownsDate(entry: { person: string; person_own?: string; date_phrase?: string }, people: { person: string; person_own?: string }[], transcript: string): boolean {
+  return ownsWords(entry, entry.date_phrase ?? "", people, transcript);
+}
+
+/** The matter must be one the memo gave that person: Chikkamma's back pain is not Ajji's. */
+export function ownsMatter(entry: { person: string; person_own?: string; title_own?: string }, people: { person: string; person_own?: string }[], transcript: string): boolean {
+  return whoseMatter(entry, people, transcript) === "mine";
+}
+export function whoseMatter(entry: { person: string; person_own?: string; title_own?: string }, people: { person: string; person_own?: string }[], transcript: string): "mine" | "named" | "guessed" {
+  const own = (entry.title_own ?? "").split(/[,;]/)[0].trim();
+  if (!own) return "mine";
+  if (transcript.toLowerCase().includes(own.toLowerCase())) return whoseWords(entry, own, people, transcript);
+  // Not word for word in the memo: go by its first real word instead.
+  const word = own.split(/\s+/).find((w) => [...w].length >= 3);
+  return word ? whoseWords(entry, word, people, transcript) : "mine";
+}
+
+/** "leg pain and doctor appointment" names two matters. The first is the one the entry is about. */
+export function oneMatter(title: string): string {
+  const first = title.split(/\s+(?:and|&)\s+|\s*[,;]\s*/i)[0].trim();
+  return first.length >= 3 ? first : title.trim();
+}
+
+const WELL = /ಚೆನ್ನಾಗಿ|ಹುಷಾರಾಗಿ|ಹುಷಾರಿದ್ದ|ಆರಾಮ|ಕ್ಷೇಮ|\bfine\b|\bwell\b|all good|\bokay\b|ठीक|अच्छ[ाीे]|बढ़िया|நல்லா|நலம்|சுகம்|బాగు|బాగా|క్షేమ/i;
+// A negative anywhere after the Kannada word counts: ಚೆನ್ನಾಗಿ ಕಾಣ್ತಿಲ್ಲ is "cannot see well". ಎಲ್ಲ ಚೆನ್ನಾಗಿದೆ, "all is well", has it before.
+const NOT_WELL = /(ಚೆನ್ನಾಗಿ|ಹುಷಾರ|ಆರಾಮ).*(ಲ್ಲ(?![\u0c80-\u0cff])|ಲ್ಲವ|ಲ್ವ)|ಇಲ್ಲ|ಇಲ್ವ|யில்ல|\bnot\b|n['’]t\b|unwell|hardly|never|no longer|नही|இல்ல|లేదు|లేరు|కాదు|pain|ನೋವ|दर्द|வலி|నొప్పి|fever|ಜ್ವರ|बुखार|జ్వర|దగ్గు/i;
+
+/** "ಹುಷಾರಾಗಿದ್ದಾರೆ", "doing well", "ठीक है": someone is simply fine. "ಚೆನ್ನಾಗಿಲ್ಲ" and "not well" are the opposite. */
+export function isFine(text: string): boolean {
+  return WELL.test(text) && !NOT_WELL.test(text);
 }
 
 export interface News {
@@ -249,21 +448,22 @@ export async function extractFollowups(env: Env, transcript: string, nowMs: numb
   return (await readMemo(env, transcript, nowMs, theirTz)).followups;
 }
 
-export async function readMemo(env: Env, transcript: string, nowMs: number, theirTz: string): Promise<{ followups: Followup[]; news: News[] }> {
+export async function readMemo(env: Env, transcript: string, nowMs: number, theirTz: string, known: string[] = []): Promise<{ followups: Followup[]; news: News[] }> {
   const system = [
     "You read a short voice memo someone recorded about people they care about (family, friends, colleagues) who live far away.",
-    "The memo may be in any Indian language, English, or a mix. Find the things worth checking in about later, one entry per person and matter.",
+    "The memo may be in any Indian language, English, or a mix. Find the things worth checking in about later, one entry per person.",
     "Rules:",
     "- Use only what the memo says. Never add facts, outcomes or feelings.",
     "- person: the name or kinship word the speaker used, ALWAYS written in Latin letters and in its plain form with no case ending. ತಾತಂಗೆ becomes Thatha, ಅಮ್ಮನಿಗೆ becomes Amma, ಚಿಕ್ಕಮ್ಮ becomes Chikkamma, ಅಜ್ಜಿದು and ಅಜ್ಜಿಗೆ become Ajji (a grandmother, never Ajja), ಅಜ್ಜನಿಗೆ becomes Ajja, दादी को becomes Dadi. Never output Indian script here.",
     "- person_own: that same name or kinship word exactly as it appears in the memo, in the memo's own script and with whatever ending it has there (ಅಜ್ಜಿದು, ಅಮ್ಮಂದು, Rohan, दादी). Every person must be someone the memo actually mentions: never add a relative the memo does not name.",
+    "- ONE entry per person. Several things said about the same person (a leg pain and the doctor's appointment for it; a wedding, its invitations, and a promise to call on Tuesday) are one entry, named by the main matter. Only when the memo gives the same person two different days are there two entries, one for each day.",
     "- A sentence with no new name continues about the person just mentioned: 'Amma had her operation, so they said she can start work in a few days' is all about Amma, and is ONE entry, not two.",
     "- title: two to four English words naming the matter as a noun phrase (eye appointment, job interview, leg pain, switching to Airtel). Not a sentence.",
-    "- title_own: the same matter in two to four of the speaker's own words, in the language and script they used, keeping any English words they mixed in (ಕಾಲು ನೋವು, interview, test results, आँख का operation). Never put the person or the date in it.",
+    "- title_own: the same one matter in two or three of the speaker's own words, in the language and script they used, keeping any English words they mixed in (ಕಾಲು ನೋವು, interview, test results, आँख का operation). No comma, no second matter, and never the person or the date.",
     "- If the matter has already happened (yesterday, last Monday, ನಿನ್ನೆ, कल when it means yesterday), event_date is an empty string: the calendar holds only today and the days ahead.",
     "- event_date: the date the matter happens, as YYYY-MM-DD, taken from the calendar below. Empty string if the memo gives no day.",
     "- date_phrase: the speaker's own words for the day (Thursday, ನಾಳೆ), or empty.",
-    "- ask: exactly one short, plain English question the speaker would naturally put to that person afterwards, addressed as 'you'. Ask about the thing itself and nothing else: 'How did the interview go?', 'What did the doctor say?', 'Did you switch to Airtel?'. When the matter is someone's health or recovery, 'How are you feeling?' is the right question. Otherwise do not ask about feelings, plans or preparation.",
+    "- ask: exactly one short, plain English question the speaker would naturally put to that person afterwards, addressed as 'you'. Ask about the thing itself and nothing else: 'How did the interview go?', 'What did the doctor say?', 'Did you switch to Airtel?'. When the matter is someone's health or recovery, 'How are you feeling?' is the right question. Otherwise do not ask about feelings, plans or preparation. Do not mention the day in it.",
     "- ask_own: that same question as the speaker would say it to that person, in the same language and script as the memo itself (a Hindi memo gets a Hindi question, a Kannada memo a Kannada one), short and natural, keeping the English words people mix in. Use the respectful form for elders. Do not mention the day in it. For a memo in English, repeat ask. Empty if ask is empty.",
     "- A message that only says the speaker is calling, or is about to call or meet someone, has nothing to follow up: return an empty list. Never borrow a matter from the examples in these rules.",
     "- If the matter has already happened and the memo says how it went (the operation was today and went well, the interview is over), do not ask how it went: the speaker knows. The follow-up is about what comes next, and title, title_own and ask are about that: recovery after an operation ('How is the recovery going?'), the result after an interview ('Any news after the interview?'), going back to work.",
@@ -284,7 +484,10 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     "- If the memo begins with a note in square brackets saying it was sent by someone, that sender is the person the matter is about, and 'I' or 'me' in the memo means that sender.",
     "- Leave out of followups anything that needs no follow-up, such as someone simply being fine. That goes in news instead.",
     "- news: one entry for each person the memo gives news about that needs no follow-up (someone is fine, is doing well, liked a gift). person and person_own as above. text: what the speaker said about them, in the speaker's own words and script, at most eight words, with no name in it (ಚೆನ್ನಾಗಿದ್ದಾರೆ, doing well). Never repeat in news a person's matter that is already in followups. Use only what the memo says.",
+    "- If the other person said they will call, visit, send or tell something on a certain day ('I will call you on Tuesday and tell you everything'), that day is event_date for the matter they will talk about, and ask is about what the speaker is waiting to hear from them.",
+    "- A day belongs only to the person and matter it was said about. Never give one person's day to another person's entry.",
     "- If nothing needs a follow-up, followups is an empty list.",
+    ...(known.length ? [`- People the speaker has talked about before, spelled this way: ${known.slice(0, 30).join(", ")}. If the memo means one of them, write person exactly like that.`] : []),
     `Calendar where these people live (${theirTz}):`,
     calendarLines(nowMs, theirTz),
   ].join("\n");
@@ -322,35 +525,102 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     },
     required: ["followups", "news"],
   });
-  const news = (Array.isArray(out.news) ? out.news : [])
-    .filter((n) => n && typeof n.person === "string" && n.person.trim() && typeof n.text === "string" && n.text.trim() && grounded(n.text, transcript) && named(n, transcript))
-    .slice(0, 6)
-    .map((n) => ({ person: tidyName(n.person).slice(0, 40), text: n.text.trim().slice(0, 120) }));
-  const followups: Followup[] = (out.followups ?? [])
+  // A name the speaker's own letters do not spell is rewritten from those letters, and a name
+  // Kalaji already knows keeps the spelling it has.
+  const nameOf = (e: { person: string; person_own?: string }): string => {
+    const settled = tidyName(settleName(e.person, typeof e.person_own === "string" ? e.person_own : "", transcript)).slice(0, 40);
+    return known.find((k) => k.toLowerCase() === settled.toLowerCase() || sameName(k, settled)) ?? settled;
+  };
+  const rawNews = (Array.isArray(out.news) ? out.news : []).filter((n) => n && typeof n.person === "string" && n.person.trim() && typeof n.text === "string" && n.text.trim() && grounded(n.text, transcript) && named(n, transcript));
+  const news = rawNews.slice(0, 6).map((n) => ({ person: nameOf(n), text: n.text.trim().slice(0, 120) }));
+  const raw = (out.followups ?? [])
     .filter((f) => f && typeof f.person === "string" && f.person.trim() && typeof f.title === "string" && f.title.trim())
     .filter((f) => grounded(typeof f.title_own === "string" ? f.title_own : "", transcript) && named(f, transcript))
-    .slice(0, 5)
-    .map((f) => ({
-      person: tidyName(f.person).slice(0, 40),
+    .slice(0, 10);
+  const everyone = [...raw, ...rawNews];
+  // Someone else's matter pinned on a person is dropped when the model also gave it to its owner (Doddamma's
+  // shoulder pain listed under Ajji as well), or when its sentence names someone else and this person is
+  // simply reported fine. A matter listed once is otherwise kept even if it looks misplaced, since
+  // "her X-ray" names nobody. If the model also had news of that person, the news stays.
+  const lower = (x: unknown) => (typeof x === "string" ? x.trim().toLowerCase() : "");
+  const stem = (x: string) => { const w = x.split(/\s+/)[0] ?? ""; return [...w].slice(0, Math.max(3, [...w].length - 2)).join(""); };
+  const sameMatter = (a: (typeof raw)[number], b: { title_own?: unknown; title?: unknown; text?: unknown }) => {
+    const mine = [lower(a.title_own).split(/[,;]/)[0].trim(), lower(oneMatter(tidyTitle(a.title)))].filter(Boolean);
+    const theirs = [lower(b.title_own).split(/[,;]/)[0].trim(), typeof b.title === "string" ? lower(oneMatter(tidyTitle(b.title))) : "", lower(b.text)].filter(Boolean);
+    return mine.some((m) => theirs.some((t) => m === t || (/[^\x00-\x7f]/.test(m) && stem(m).length >= 3 && stem(m) === stem(t))));
+  };
+  const other = (f: (typeof raw)[number], o: { person: string }) => o !== f && lower(o.person) !== lower(f.person);
+  // Two people who each have a check-up on their own day have two matters, not one listed twice.
+  const otherDay = (f: (typeof raw)[number], o: object) => { const d = lower((o as { event_date?: unknown }).event_date); return Boolean(lower(f.event_date)) && Boolean(d) && lower(f.event_date) !== d; };
+  const alsoClaimed = (f: (typeof raw)[number]) => everyone.some((o) => other(f, o) && sameMatter(f, o) && !otherDay(f, o));
+  const fineInNews = (f: (typeof raw)[number]) => rawNews.some((n) => lower(n.person) === lower(f.person) && isFine(n.text));
+  for (let i = raw.length - 1; i >= 0; i--) {
+    const whose = whoseMatter(raw[i], everyone, transcript);
+    if (whose !== "mine" && (alsoClaimed(raw[i]) || (whose === "named" && fineInNews(raw[i])))) raw.splice(i, 1);
+  }
+  // The same for a day: it is taken off an entry when its sentence names someone else, or when someone else has it too.
+  const dayAlsoClaimed = (f: (typeof raw)[number]) => raw.some((o) => other(f, o) && ((lower(o.date_phrase) !== "" && lower(o.date_phrase) === lower(f.date_phrase)) || (lower(o.event_date) !== "" && lower(o.event_date) === lower(f.event_date))));
+  const followups: (Followup & { bare: boolean })[] = raw.map((f) => {
+    const title = oneMatter(tidyTitle(f.title)).slice(0, 80);
+    // A day the memo gave to someone else is dropped: the reminder then comes the next day, which is the safe mistake.
+    const asks = (Array.isArray(f.ask) ? f.ask : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 1).map(withoutDay);
+    // Something the speaker must do themselves ("tomorrow I have to email them, and after that talk to Anna")
+    // is on the speaker's own day, which is said once for the whole list, so it is not checked against who was named where.
+    const whoseDay = whoseWords(f, f.date_phrase ?? "", everyone, transcript);
+    const dated = asks.length === 0 || whoseDay === "mine" || (whoseDay === "guessed" && !dayAlsoClaimed(f));
+    const tell = (Array.isArray(f.tell) ? f.tell : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 3);
+    const eventDate = dated ? settleDate(typeof f.event_date === "string" ? f.event_date.trim() : "", typeof f.date_phrase === "string" ? f.date_phrase : "", nowMs, theirTz) : "";
+    const callTime = typeof f.call_time === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(f.call_time.trim()) ? f.call_time.trim() : "";
+    const eventTime = typeof f.event_time === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(f.event_time.trim()) ? f.event_time.trim() : "";
+    return {
+      person: nameOf(f),
       relation: ["family", "friend", "other"].includes(f.relation) ? f.relation : "other",
-      title: tidyTitle(f.title).slice(0, 80),
-      event_date: settleDate(typeof f.event_date === "string" ? f.event_date.trim() : "", typeof f.date_phrase === "string" ? f.date_phrase : "", nowMs, theirTz),
-      date_phrase: typeof f.date_phrase === "string" ? f.date_phrase.trim() : "",
+      title,
+      event_date: eventDate,
+      date_phrase: dated && typeof f.date_phrase === "string" ? f.date_phrase.trim() : "",
       // For someone's health there is one right question, and it is not left to the model.
-      ask: HEALTH.test(f.title) ? ["How are you feeling now?"] : (Array.isArray(f.ask) ? f.ask : []).filter((s) => typeof s === "string" && s.trim()).slice(0, 1),
-      tell: (Array.isArray(f.tell) ? f.tell : []).filter((s) => typeof s === "string" && s.trim()).slice(0, 3),
+      ask: HEALTH.test(title) ? ["How are you feeling now?"] : asks,
+      tell,
       evidence: typeof f.evidence === "string" ? f.evidence.trim().slice(0, 300) : "",
-      call_time: typeof f.call_time === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(f.call_time.trim()) ? f.call_time.trim() : "",
+      call_time: callTime,
       call_zone: f.call_zone === "theirs" ? "theirs" : "mine",
       repeat: f.repeat === "weekly" || f.repeat === "monthly" || f.repeat === "yearly" ? f.repeat : "none",
-      title_own: typeof f.title_own === "string" ? withoutDate(f.title_own).slice(0, 60) : "",
-      ask_own: typeof f.ask_own === "string" && Array.isArray(f.ask) && f.ask.length && !HEALTH.test(f.title) && !/\d/.test(f.ask_own) ? f.ask_own.trim().slice(0, 160) : "",
-      event_time: typeof f.event_time === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(f.event_time.trim()) ? f.event_time.trim() : "",
-    }));
-  // "Chikkamma is fine" filed as something to follow up is news, whatever the model called it.
-  const fine = /ಚೆನ್ನಾಗಿ|ಆರಾಮ|\bfine\b|doing well|\bis well\b|ठीक|நல்லா|బాగు/i;
-  for (const f of followups.filter((x) => fine.test(`${x.title} ${x.title_own ?? ""}`))) news.push({ person: f.person, text: f.title_own || f.title });
-  const open = followups.filter((x) => !fine.test(`${x.title} ${x.title_own ?? ""}`));
+      // A second matter after a comma is cut off before the length is judged.
+      title_own: typeof f.title_own === "string" ? withoutDate(f.title_own.split(/[,;]/)[0]).slice(0, 60) : "",
+      ask_own: typeof f.ask_own === "string" && asks.length && !HEALTH.test(title) && !/\p{Nd}/u.test(f.ask_own) && !namesADay(f.ask_own) ? f.ask_own.trim().slice(0, 160) : "",
+      event_time: eventTime,
+      // Nothing to ask, nothing to tell and no day: the model itself found nothing to do about it.
+      bare: asks.length === 0 && tell.length === 0 && !eventDate && !callTime && !eventTime,
+    };
+  });
+  // One entry per person, unless the memo gave that person two different days. The matter named first
+  // is the main one; the day, and the question that goes with the day, come from the entry that has it.
+  const merged: typeof followups = [];
+  for (const f of followups) {
+    const same = merged.filter((m) => m.person.toLowerCase() === f.person.toLowerCase());
+    const twin = same.find((m) => !m.event_date || !f.event_date || m.event_date === f.event_date);
+    if (!twin || (twin.repeat !== "none") !== (f.repeat !== "none")) {
+      merged.push(f);
+      continue;
+    }
+    const day = f.event_date && !twin.event_date;
+    const health = HEALTH.test(twin.title);
+    if (day) Object.assign(twin, { event_date: f.event_date, date_phrase: f.date_phrase, event_time: f.event_time || twin.event_time, repeat: f.repeat });
+    if ((day || twin.ask.length === 0) && f.ask.length && !health) Object.assign(twin, { ask: f.ask, ask_own: f.ask_own });
+    // The reminder comes on that day, so it has to name what happens that day. Someone unwell is still asked how they feel.
+    if (day) Object.assign(twin, { title: f.title, title_own: f.title_own });
+    twin.tell = [...new Set([...twin.tell, ...f.tell])].slice(0, 3);
+    twin.call_time = twin.call_time || f.call_time;
+    twin.bare = twin.bare && f.bare;
+  }
+  followups.length = 0;
+  followups.push(...merged.slice(0, 5));
+  // "Ajji is well" filed as something to follow up is news, whatever the model called it: either the
+  // words say she is fine, or the model had nothing to ask and listed her under news as well.
+  // Something to ask or tell on a set day or at a set time is never mere news, whatever its words look like.
+  const isNews = (f: Followup & { bare: boolean }) => !((f.event_date || f.call_time || f.event_time) && (f.ask.length || f.tell.length)) && (isFine(`${f.title_own ?? ""}`) || (!f.title_own && isFine(f.title)) || (f.bare && news.some((n) => n.person.toLowerCase() === f.person.toLowerCase())));
+  for (const f of followups.filter(isNews)) news.push({ person: f.person, text: f.title_own || f.title });
+  const open: Followup[] = followups.filter((f) => !isNews(f)).map(({ bare: _bare, ...f }) => f);
   // One note per person, however many times the model mentions them.
   const seen = new Set<string>();
   const once = news.filter((n) => !open.some((f) => f.person.toLowerCase() === n.person.toLowerCase()) && !seen.has(n.person.toLowerCase()) && Boolean(seen.add(n.person.toLowerCase())));
@@ -429,8 +699,8 @@ export async function toLanguage(env: Env, english: string, lang: string): Promi
     input: english.slice(0, 900),
     source_language_code: "en-IN",
     target_language_code: lang,
-    model: "mayura:v1",
-    mode: "code-mixed",
+    // Mayura covers eleven languages. Sarvam Translate covers all of them, in a formal register only.
+    ...(FULL.has(lang) ? { model: "mayura:v1", mode: "code-mixed" } : { model: "sarvam-translate:v1" }),
   });
   return (data.translated_text ?? "").trim();
 }
@@ -559,6 +829,8 @@ export async function postponeTo(env: Env, said: string, nowLocal: string, calen
 
 /** Text to an Ogg/Opus voice note Telegram can play. Keep digits out of the text: they are misread. */
 export async function speak(env: Env, text: string, lang: string): Promise<Uint8Array> {
+  // Refused before any call is made: the reminder then goes out as text.
+  if (LANGUAGES[lang] && !canSpeak(lang)) throw new Error(`no voice for ${lang}`);
   const data = await postJson<{ audios?: string[] }>(env, "/text-to-speech", {
     text: text.slice(0, 900),
     target_language_code: LANGUAGES[lang] ? lang : "en-IN",

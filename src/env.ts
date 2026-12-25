@@ -13,6 +13,11 @@ export interface Env {
   HOME_TZ: string;
   THEIR_TZ: string;
   PUBLIC_DEMO?: string; // "true" lets anyone run /demo with the invented family
+  PUBLIC_OPEN?: string; // "true" lets anyone use the whole bot for their own family, within the guest limits below
+  GUEST_MEMO_CAP?: string; // notes a guest may send in a day
+  GUEST_TURN_CAP?: string; // messages and button taps a guest may send in a day
+  DAILY_PUBLIC_CAP?: string; // calls to Sarvam across all guests, per day
+  GUEST?: string; // set by a chat's own store while it serves someone other than the owner; not a setting
   DAILY_MEMO_CAP?: string;
   DAILY_DEMO_CAP?: string; // demos started by people other than the owner, per day
   DAILY_GLOBAL_CAP?: string; // calls to Sarvam across everyone, per day

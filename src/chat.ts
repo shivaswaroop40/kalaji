@@ -5,9 +5,12 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { type Env } from "./env";
-import { type News, readMemo, inScriptOf, OverBudget, aboutToCall, detectLanguage, extractFollowups, makeInformal, postponeTo, reviseFollowup, findTimeZone, LANGUAGES, readOutcome, speak, toLanguage, transcribe, worthCheckingIn, type Followup } from "./sarvam";
-import { answerCallback, clearButtons, downloadFile, editText, esc, sendText, sendVoice, typing, type Button, type TgMessage, type TgUpdate } from "./telegram";
-import { vagueDay, addDays, calendarLines, fmtDate, fmtDateTime, fmtTime, localParts, parseYmd, planCheckins, weekdayContradicts, ymd, zonedToUtc, type PlannedCheckin, type Zones } from "./time";
+import { type News, readMemo, inScriptOf, hasOwnScript, canSpeak, OverBudget, aboutToCall, detectLanguage, extractFollowups, makeInformal, postponeTo, reviseFollowup, findTimeZone, LANGUAGES, readOutcome, speak, toLanguage, transcribe, worthCheckingIn, type Followup } from "./sarvam";
+import { answerCallback, clearButtons, downloadFile, editText, esc, sendText, sendVoice, typing, type Button, type TgMessage, type TgUpdate, sendFile, askForContact, sendAndHideKeyboard, setButtons } from "./telegram";
+import { googleLink, icsFile, type CalEvent } from "./calendar";
+import { fmtWhen } from "./when";
+import { looksLikePhone, waDigits } from "./phone";
+import { vagueDay, addDays, calendarLines, localParts, parseYmd, planCheckins, weekdayContradicts, ymd, zonedToUtc, type PlannedCheckin, type Zones } from "./time";
 
 const MIN = 60_000;
 const KEEP_ABOVE = 0.35; // Prism probability below which an entry is not offered for saving
@@ -25,6 +28,8 @@ interface ThreadRow {
   repeat: string | null;
   title_own: string | null;
   event_time: string | null;
+  call_time: string | null;
+  call_zone: string | null;
   created_at: number;
 }
 
@@ -44,14 +49,19 @@ type Awaiting =
   | { kind: "fix"; thread: number }
   | { kind: "from"; text: string; msg: number }
   | { kind: "name"; thread: number }
+  | { kind: "link"; person: string }
   | null;
 
 export class ChatStore extends DurableObject<Env> {
   private sql: SqlStorage;
+  /** Set by a correction just before the corrected thing is saved again: the id it had. */
+  private reuseId: number | null = null;
   private recent: number[] = [];
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    // A copy of its own, so that marking this chat as a guest's does not mark anyone else's.
+    this.env = Object.create(env) as Env;
     this.sql = ctx.storage.sql;
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
@@ -64,12 +74,14 @@ export class ChatStore extends DurableObject<Env> {
     `);
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id INTEGER, person TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS contacts (person TEXT PRIMARY KEY, tg_id INTEGER NOT NULL, username TEXT, name TEXT);
+      CREATE TABLE IF NOT EXISTS phones (person TEXT PRIMARY KEY, phone TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tr (lang TEXT NOT NULL, src TEXT NOT NULL, out TEXT NOT NULL, PRIMARY KEY (lang, src));
     `);
     // Reminders whose thread is gone can never be sent; clear them out.
     // Notes with thread 0 stand on their own ("Thatha is fine") and are kept.
     for (const table of ["checkins", "items", "notes"]) this.sql.exec(`DELETE FROM ${table} WHERE thread_id != 0 AND thread_id NOT IN (SELECT id FROM threads)`);
-    for (const column of ["lang TEXT", "repeat TEXT", "title_own TEXT", "event_time TEXT"]) {
+    for (const column of ["lang TEXT", "repeat TEXT", "title_own TEXT", "event_time TEXT", "call_time TEXT", "call_zone TEXT"]) {
       try {
         this.sql.exec(`ALTER TABLE threads ADD COLUMN ${column}`);
       } catch {
@@ -99,12 +111,29 @@ export class ChatStore extends DurableObject<Env> {
   private get isOwner(): boolean {
     return this.get("owner") === "1";
   }
+  /** Whether people other than the owner may use the whole bot, and not only the demo. */
+  private get open(): boolean {
+    return this.env.PUBLIC_OPEN === "true";
+  }
+  /** Calls to Sarvam made while this is set are counted against the guests' share of the day. */
+  private markSpender(): void {
+    this.env.GUEST = this.isOwner ? undefined : "1";
+  }
+  /** One more of something today for this chat; false once it is over the cap. */
+  private underCap(key: string, cap: number): boolean {
+    const today = ymd(localParts(Date.now(), this.homeTz));
+    const [day, n] = (this.get(key) ?? "|0").split("|");
+    const count = day === today ? Number(n) + 1 : 1;
+    this.set(key, `${today}|${count}`);
+    return count <= cap;
+  }
   private get zones(): Zones {
     return { home: this.homeTz, theirs: this.theirTz };
   }
   /** Each person sets their own city once; the people they care about default to India. */
   private get homeTz(): string {
-    return this.get("home_tz") ?? this.env.HOME_TZ;
+    // A guest is taken to be in India until they say otherwise; the owner's own city is the deployment's setting.
+    return this.get("home_tz") ?? (this.isOwner ? this.env.HOME_TZ : "Asia/Kolkata");
   }
   private get theirTz(): string {
     return this.get("their_tz") ?? this.env.THEIR_TZ;
@@ -113,12 +142,57 @@ export class ChatStore extends DurableObject<Env> {
   private get lang(): string {
     return this.get("lang") ?? "kn-IN";
   }
+  /**
+   * The language a saved thing speaks in: the one it was said in. A language pinned with /language
+   * wins, except for the demo, which is always in the language picked for it.
+   */
+  private langOf(t: { lang: string | null; demo: number }): string {
+    if (this.get("lang_fixed") && !t.demo) return this.lang;
+    return t.lang && LANGUAGES[t.lang] ? t.lang : this.lang;
+  }
   private awaiting(): Awaiting {
     const raw = this.get("awaiting");
     return raw ? (JSON.parse(raw) as Awaiting) : null;
   }
+  /**
+   * The person a "/link" is waiting on, for half an hour. It is kept apart from `awaiting` so that
+   * linking someone never throws away an open "How did it go?", nor the other way round.
+   */
+  private linking(): string | null {
+    const raw = this.get("linking");
+    if (!raw) return null;
+    const l = JSON.parse(raw) as { person: string; at: number };
+    return Date.now() - l.at < 30 * MIN ? l.person : null;
+  }
+  /** A row of a table keyed by a person's name, whatever the capitals. SQLite's lower() folds only ASCII, so Åsa is matched here. */
+  private byPerson<T extends { person: string }>(table: "contacts" | "phones", person: string): T | null {
+    const key = person.trim().toLowerCase();
+    return this.rows<T>(`SELECT * FROM ${table}`).find((r) => r.person.trim().toLowerCase() === key) ?? null;
+  }
+  /** Rows for the same person under another spelling of capitals are brought under this one, so there is never a twin. */
+  private oneSpelling(table: "contacts" | "phones", person: string): void {
+    const key = person.trim().toLowerCase();
+    for (const r of this.rows<{ person: string }>(`SELECT person FROM ${table}`)) {
+      if (r.person === person || r.person.trim().toLowerCase() !== key) continue;
+      if (this.one(`SELECT 1 AS x FROM ${table} WHERE person = ?`, person)) this.sql.exec(`DELETE FROM ${table} WHERE person = ?`, r.person);
+      else this.sql.exec(`UPDATE ${table} SET person = ? WHERE person = ?`, person, r.person);
+    }
+  }
   private say(html: string, buttons?: Button[][], replyTo?: number | null): Promise<number | null> {
     return sendText(this.env, this.chatId, html, { buttons, replyTo });
+  }
+  /**
+   * A message with a button that opens someone's Telegram chat. Telegram refuses the whole message
+   * when that person's privacy settings do not allow a tg://user button, so it is sent again without it.
+   */
+  private async sayWithChat(html: string, rows: Button[][] | undefined, voice?: Uint8Array): Promise<number | null> {
+    const plain = rows?.filter((r) => !r.some((b) => b.url?.startsWith("tg://user")));
+    const tries = rows && plain && plain.length < rows.length ? [rows, plain.length ? plain : undefined] : [rows];
+    for (const buttons of tries) {
+      const sent = voice ? await sendVoice(this.env, this.chatId, voice, { caption: html, buttons }) : await this.say(html, buttons);
+      if (sent) return sent;
+    }
+    return null;
   }
 
   /**
@@ -130,9 +204,13 @@ export class ChatStore extends DurableObject<Env> {
     const hit = this.one<{ out: string }>("SELECT out FROM tr WHERE lang = ? AND src = ?", lang, english);
     if (hit) return hit.out;
     let out = await toLanguage(this.env, english, lang).catch(() => "");
-    if (!out) return english;
+    // A one-word button now and then comes back as a whole sentence of apology. Something that
+    // grew out of all proportion is not a translation, and English is the better answer.
+    if (!out || out.length > Math.max(english.length * 4, english.length + 30)) return english;
+    // A full stop added to a label that had none.
+    if (!/[.!?]$/.test(english.trim())) out = out.replace(/[.।۔]+$/u, "").trim();
     // "Call me ನೀನು, not ನೀವು": Mayura translates, then the sentence is moved into the familiar register.
-    if (this.get("tone") === "informal") out = await makeInformal(this.env, out, lang);
+    if (this.get("tone") === "informal" && canSpeak(lang)) out = await makeInformal(this.env, out, lang);
     if ((this.one<{ n: number }>("SELECT COUNT(*) AS n FROM tr")?.n ?? 0) > 600) this.sql.exec("DELETE FROM tr");
     this.sql.exec("INSERT OR REPLACE INTO tr (lang, src, out) VALUES (?, ?, ?)", lang, english, out);
     return out;
@@ -145,6 +223,22 @@ export class ChatStore extends DurableObject<Env> {
     const phrase = PHRASES[key];
     if (lang === "kn-IN" && phrase.kn) return Promise.resolve(phrase.kn(v));
     return this.loc(phrase.en(v), lang);
+  }
+  /** A day and time in the user's language and on the user's clock: "ನಾಳೆ ಮಧ್ಯಾಹ್ನ 12:15". */
+  private when(at: number | string, form: "sentence" | "label" = "label", lang = this.lang, tz = this.homeTz): string {
+    return fmtWhen(at, { tz, lang, now: Date.now(), form });
+  }
+  /**
+   * Kannada and English have sentences written around a date. In every other language the date
+   * stands on its own line, so that no name, matter or date is ever sent through translation.
+   */
+  private hasSentences(lang = this.lang): boolean {
+    return lang === "kn-IN" || lang === "en-IN";
+  }
+  /** "Okay, I'll remind you again tomorrow at 6 pm." */
+  private async remindAgain(at: number, person = ""): Promise<string> {
+    if (this.hasSentences()) return this.own(person ? "again" : "laterReply", { person, when: this.when(at, "sentence") });
+    return `${await this.own("againAt")}\n⏰ ${person ? person + " · " : ""}${this.when(at)}`;
   }
   private locAll(english: string[], lang = this.lang): Promise<string[]> {
     return Promise.all(english.map((e) => this.loc(e, lang)));
@@ -160,7 +254,14 @@ export class ChatStore extends DurableObject<Env> {
       const [day, n] = (this.get("spend") ?? "|0").split("|");
       const count = day === today ? Number(n) + 1 : 1;
       this.set("spend", `${today}|${count}`);
-      return new Response(String(count), { status: count <= Number(this.env.DAILY_GLOBAL_CAP || "4000") ? 200 : 429 });
+      let ok = count <= Number(this.env.DAILY_GLOBAL_CAP || "4000");
+      if (url.searchParams.get("guest")) {
+        const [gDay, g] = (this.get("spend_guest") ?? "|0").split("|");
+        const guests = gDay === today ? Number(g) + 1 : 1;
+        this.set("spend_guest", `${today}|${guests}`);
+        ok = ok && guests <= Number(this.env.DAILY_PUBLIC_CAP || "500");
+      }
+      return new Response(String(count), { status: ok ? 200 : 429 });
     }
 
     // Asked of the store named "global": one chat may own this copy of Kalaji, and the first to claim it keeps it.
@@ -199,6 +300,7 @@ export class ChatStore extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    this.markSpender();
     // 1. Telegram updates, oldest first.
     for (const row of this.rows<{ id: number; body: string }>("SELECT id, body FROM inbox ORDER BY id LIMIT 20")) {
       // Delete first: an update that crashes the handler must not be retried forever.
@@ -210,6 +312,10 @@ export class ChatStore extends DurableObject<Env> {
         if (this.chatId) await this.say(err instanceof OverBudget ? "Kalaji has reached its limit for today. Please try again tomorrow." : "Something went wrong on my side with that one. Nothing was saved. Please try again.");
       }
     }
+
+    // What was promised earlier is sent whatever the guests' share of the day has come to:
+    // from here on, calls count against the whole day's total only.
+    this.env.GUEST = undefined;
 
     // 2. Check-ins that are due. Mark before sending, so a retried alarm cannot send twice.
     const now = Date.now();
@@ -280,13 +386,34 @@ export class ChatStore extends DurableObject<Env> {
   private async handleUpdate(u: TgUpdate): Promise<void> {
     const m = u.message;
     // ".week" and "\week" are slips of the finger for "/week".
-    const text = (m?.text?.trim() ?? "").replace(/^[.\\](?=[a-z]+$)/i, "/");
+    // Numbers pasted from a contact card carry invisible direction marks; they are taken out before anything reads the text.
+    const text = (m?.text ?? "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().replace(/^[.\\](?=[a-z]+$)/i, "/");
 
-    // This copy of Kalaji answers one person. Everyone else gets silence: no reply, no model call.
+    // A copy of Kalaji has one owner. Unless it is opened to guests or to the demo,
+    // everyone else gets silence: no reply, no model call.
     if (!this.isOwner) {
       const code = text.startsWith("/start") ? (text.split(/\s+/)[1] ?? "") : "";
       if (code && this.env.SETUP_CODE && code === this.env.SETUP_CODE && (await this.claim())) return this.onStart(code);
-      if (this.env.PUBLIC_DEMO !== "true") return;
+      if (this.env.PUBLIC_DEMO !== "true" && !this.open) return;
+    }
+    this.markSpender();
+    if (!this.isOwner && this.open) {
+      // An open copy: a guest uses the whole bot, within a day's allowance of messages.
+      if (!this.underCap("turns", Number(this.env.GUEST_TURN_CAP || "60"))) {
+        if (!this.underCap("turns_told", 1)) return;
+        return void (await this.say("That is all I can take from one person today. I run on one person's hackathon credits. Come back tomorrow."));
+      }
+      if (m && !u.callback_query) {
+        // Said once, before a guest's first note: where they are taken to be, the day's limit, and what is kept.
+        const welcome = async () => {
+          this.set("welcomed", "1");
+          await this.say(guestWelcome(this.env));
+        };
+        if (text === "/start") return welcome();
+        if (!this.get("welcomed") && !text.startsWith("/")) await welcome();
+      }
+      if (m && text === "/start demo") return this.pickDemo("<b>ಕಾಳಜಿ · Kalaji</b>\n\nAfter a call home, send me a voice note about someone in the family. I'll tell you what to ask on the day, and ask you later how it went.\n\nOr see it first with an invented family, in your language:");
+    } else if (!this.isOwner) {
       // Everyone else gets the demo with the invented family and nothing more: no memo is read,
       // no voice note is transcribed, and nothing about real people is stored.
       if (u.callback_query) {
@@ -304,7 +431,7 @@ export class ChatStore extends DurableObject<Env> {
       if (waiting?.kind === "outcome") return this.onOutcome(waiting, text || "🎤", m.message_id, false);
       return void (await this.say(DEMO_ONLY));
     }
-    if (!this.get("registered") && (await this.claim())) this.set("registered", "1");
+    if (this.isOwner && !this.get("registered") && (await this.claim())) this.set("registered", "1");
 
     if (u.callback_query) {
       const { id, data, message } = u.callback_query;
@@ -322,6 +449,12 @@ export class ChatStore extends DurableObject<Env> {
     if (text === "/week") return void (await this.sendDigest(true));
     if (text.startsWith("/brief")) return this.onBrief(text.replace(/^\/\w+\s*/, "").trim());
     if (text.startsWith("/city") || text.startsWith("/theircity")) return this.onCity(text);
+    if (text.startsWith("/language")) return this.onLanguage(text.replace(/^\/\w+\s*/, "").trim());
+    if (m.users_shared) return this.onContact(m.users_shared.users[0]);
+    if (m.contact) return this.onPhone(m.contact.phone_number, m.contact.user_id ? { user_id: m.contact.user_id, first_name: m.contact.first_name } : undefined);
+    // A number sent while a link is waiting is that person's number. A short figure is left to an open "How did it go?".
+    if (this.linking() && looksLikePhone(text) && (this.awaiting()?.kind !== "outcome" || text.replace(/\D/g, "").length >= 7)) return this.onPhone(text);
+    if (text.startsWith("/link") || text.startsWith("/unlink")) return this.onLink(text);
     if (text === "/forget") return void (await this.say("Delete everything I hold about your people? This cannot be undone.", [[{ text: "Yes, delete everything", callback_data: "forget" }, { text: "Keep it", callback_data: "noop" }]]));
     if (text.startsWith("/")) return void (await this.say(HELP));
 
@@ -333,19 +466,22 @@ export class ChatStore extends DurableObject<Env> {
 
     let said = "";
     if (file) {
+      if (!this.isOwner && (file.duration > 90 || (file.file_size ?? 0) > 2_000_000)) return void (await this.say("That one is longer than a minute and a half. Please send a shorter one.", undefined, m.message_id));
       if (file.duration > 180 || (file.file_size ?? 0) > 4_000_000) return void (await this.say("That one is longer than three minutes. Please send a shorter one.", undefined, m.message_id));
       if (!this.underDailyCap()) return void (await this.say("That is the limit for today. Try again tomorrow."));
       await typing(this.env, this.chatId);
       const heard = await transcribe(this.env, await downloadFile(this.env, file.file_id));
-      if (heard.lang && !passedOn) this.set("lang", heard.lang);
+      if (heard.lang && !passedOn && !this.get("lang_fixed")) this.set("lang", heard.lang);
       if (!heard.text) return void (await this.say("I couldn't hear any words in that. Could you try once more?", undefined, m.message_id));
       said = heard.english ? `${heard.text}\n[The same in English: ${heard.english}]` : heard.text;
     } else if (text) {
       if (text.length > 1500) return void (await this.say("That's too long for me. A few sentences is plenty."));
       if (!this.underDailyCap()) return void (await this.say("That is the limit for today. Try again tomorrow."));
       // Reply in the language they wrote in. Plain Latin letters are taken as English unless the detector says otherwise.
-      if (!passedOn && text.length >= 8) {
-        const lang = await detectLanguage(this.env, text).catch(() => null);
+      if (!passedOn && text.length >= 8 && !this.get("lang_fixed")) {
+        // The detector cannot name Kashmiri, Nepali, Konkani and the like. Text in the script of the language already in use is left alone.
+        const keep = !canSpeak(this.lang) && hasOwnScript(text) && inScriptOf(text, this.lang);
+        const lang = keep ? this.lang : await detectLanguage(this.env, text).catch(() => null);
         if (lang && LANGUAGES[lang]) this.set("lang", lang);
         else if (!/[^\x00-\x7f]/.test(text)) this.set("lang", "en-IN");
       }
@@ -372,11 +508,7 @@ export class ChatStore extends DurableObject<Env> {
   }
 
   private underDailyCap(): boolean {
-    const today = ymd(localParts(Date.now(), this.homeTz));
-    const [day, n] = (this.get("memo_count") ?? "|0").split("|");
-    const count = day === today ? Number(n) + 1 : 1;
-    this.set("memo_count", `${today}|${count}`);
-    return count <= Number(this.env.DAILY_MEMO_CAP || "30");
+    return this.underCap("memo_count", this.isOwner ? Number(this.env.DAILY_MEMO_CAP || "30") : Number(this.env.GUEST_MEMO_CAP || "8"));
   }
 
   private async onStart(code: string): Promise<void> {
@@ -395,10 +527,7 @@ export class ChatStore extends DurableObject<Env> {
   }
 
   private async pickDemo(lead: string): Promise<void> {
-    await this.say(lead, [
-      [{ text: "ಕನ್ನಡ", callback_data: "demo:kn-IN" }, { text: "हिन्दी", callback_data: "demo:hi-IN" }, { text: "தமிழ்", callback_data: "demo:ta-IN" }],
-      [{ text: "తెలుగు", callback_data: "demo:te-IN" }, { text: "English", callback_data: "demo:en-IN" }],
-    ]);
+    await this.say(lead, demoKeys(false));
   }
 
   // ---- a memo, a correction, or a report -----------------------------------
@@ -461,7 +590,9 @@ export class ChatStore extends DurableObject<Env> {
       this.sql.exec("DELETE FROM tr");
     }
     this.dropThread(t.id);
+    this.reuseId = t.id;
     await this.keep(followup, t.memo_msg, "");
+    this.reuseId = null;
     await this.scheduleNext();
     return true;
   }
@@ -477,7 +608,7 @@ export class ChatStore extends DurableObject<Env> {
     if (at < now + 5 * MIN || at > now + 30 * 24 * 60 * MIN) return false;
     this.sql.exec("UPDATE checkins SET status = 'pending', due_at = ?, followup_at = NULL WHERE id = ?", at, c.id);
     if (c.card_msg) await clearButtons(this.env, this.chatId, c.card_msg);
-    await this.say(esc(await this.own("laterReply", { when: fmtDateTime(at, this.homeTz) })));
+    await this.say(esc(await this.remindAgain(at)));
     await this.scheduleNext();
     return true;
   }
@@ -488,7 +619,8 @@ export class ChatStore extends DurableObject<Env> {
     if (showTranscript) await this.say(`🎙 <i>${esc(await this.own("heard"))}</i>\n<blockquote expandable>${esc(transcript.replace(/^\[[^\]]*\]\n/, "").replace(/\n\[The same in English: ([^\]]*)\]$/, "\n\n$1"))}</blockquote>`, undefined, memoMsg);
     await typing(this.env, this.chatId);
     const now = Date.now();
-    const { followups: found, news } = await readMemo(this.env, transcript, now, this.theirTz);
+    // The names Kalaji already has go along, so the same person keeps one spelling from memo to memo.
+    const { followups: found, news } = await readMemo(this.env, transcript, now, this.theirTz, this.knownPeople());
 
     // Nothing new in it, and something was saved a moment ago: they are correcting that.
     if (found.length === 0 && news.length === 0) {
@@ -520,14 +652,21 @@ export class ChatStore extends DurableObject<Env> {
     const lines: string[] = [];
     const buttons: Button[][] = [];
     let nameless: { id: number; person: string } | null = null;
+    const ids: number[] = [];
     for (const f of list) {
       const plan = this.plan(f, now, false);
       const id = this.saveThread(f, memoMsg, plan, now, false);
+      ids.push(id);
       const title = await this.titleOf({ title: f.title, title_own: f.title_own });
-      lines.push(`• <b>${esc(f.person)}</b>: ${esc(title)} · ${fmtDateTime(plan[0].dueAt, this.homeTz)}${(f.repeat ?? "none") !== "none" ? " 🔁" : ""}`);
+      lines.push(`• <b>${esc(f.person)}</b>: ${esc(title)} · ${esc(this.when(plan[0].dueAt))}${(f.repeat ?? "none") !== "none" ? " 🔁" : ""}`);
       buttons.push([{ text: `↩ ${f.person}`, callback_data: `undo:${id}:m` }, { text: `✎ ${f.person}`, callback_data: `edit:${id}:m` }]);
       if (!nameless && NAMELESS.test(f.person.trim())) nameless = { id, person: f.person };
     }
+    // Three or more things would mean a wall of buttons. Two buttons stand for all of them, and
+    // tapping one asks which. Button data is short, so at most eight ids go in.
+    const all = ids.slice(0, 8).join(",");
+    if (ids.length >= 3) buttons.splice(0, buttons.length, ...(await this.manyButtons(all)).slice(0, 1));
+    if (ids.length) buttons.push([{ text: `📅 ${await this.own("calendar")}`, callback_data: `cal:${all}` }]);
     const parts: string[] = [];
     if (lines.length) parts.push(`${esc(await this.own("savedMany"))}\n${lines.join("\n")}`);
     if (news.length) parts.push(`📝 ${esc(await this.own("jotted"))}\n${news.map((n) => `• <b>${esc(n.person)}</b>: ${esc(n.text)}`).join("\n")}`);
@@ -538,16 +677,25 @@ export class ChatStore extends DurableObject<Env> {
     }
   }
 
+  /** The two rows under a message that confirms several things: Undo and Change for any of them, and the calendar. */
+  private async manyButtons(ids: string): Promise<Button[][]> {
+    const [undo, change, calendar] = await Promise.all([this.own("undo"), this.own("change"), this.own("calendar")]);
+    return [[{ text: `↩ ${undo}`, callback_data: `pick:undo:${ids}` }, { text: `✎ ${change}`, callback_data: `pick:edit:${ids}` }], [{ text: `📅 ${calendar}`, callback_data: `cal:${ids}` }]];
+  }
+
   private async keep(f: Followup, memoMsg: number | null, lead: string): Promise<void> {
     const now = Date.now();
     const plan = this.plan(f, now, false);
     const id = this.saveThread(f, memoMsg, plan, now, false);
     const date = parseYmd(f.event_date) ? f.event_date : null;
-    const lines = [esc(await this.own(plan.length > 1 ? "savedMore" : "saved", { person: f.person, title: await this.titleOf({ title: f.title, title_own: f.title_own }), when: fmtDateTime(plan[0].dueAt, this.homeTz) }))];
-    if (date && f.date_phrase && weekdayContradicts(f.date_phrase, date)) lines.push(`⚠️ “${esc(f.date_phrase)}” → ${fmtDate(date)}?`);
+    const title = await this.titleOf({ title: f.title, title_own: f.title_own });
+    const lines = this.hasSentences()
+      ? [esc(await this.own(plan.length > 1 ? "savedMore" : "saved", { person: f.person, title, when: this.when(plan[0].dueAt, "sentence") }))]
+      : [esc(await this.own("savedMany")), `• <b>${esc(f.person)}</b>: ${esc(title)} · ${esc(this.when(plan[0].dueAt))}`];
+    if (date && f.date_phrase && weekdayContradicts(f.date_phrase, date)) lines.push(`⚠️ “${esc(f.date_phrase)}” → ${esc(this.when(date, "label", this.lang, this.theirTz))}?`);
     if ((f.repeat ?? "none") !== "none") lines.push(`🔁 ${esc(await this.own(f.repeat === "yearly" ? "everyYear" : f.repeat === "monthly" ? "everyMonth" : "everyWeek"))}`);
     const [undo, change] = await Promise.all([this.own("undo"), this.own("change")]);
-    await this.say(lead + lines.join("\n"), [[{ text: `↩ ${undo}`, callback_data: `undo:${id}` }, { text: `✎ ${change}`, callback_data: `edit:${id}` }]], memoMsg);
+    await this.say(lead + lines.join("\n"), [[{ text: `↩ ${undo}`, callback_data: `undo:${id}` }, { text: `✎ ${change}`, callback_data: `edit:${id}` }], [{ text: `📅 ${await this.own("calendar")}`, callback_data: `cal:${id}` }]], memoMsg);
 
     // "My friend has an interview": saved, but a name makes every later message read better.
     if (NAMELESS.test(f.person.trim())) {
@@ -561,7 +709,7 @@ export class ChatStore extends DurableObject<Env> {
     return {
       person: t.person, relation: t.relation, title: t.title, event_date: t.event_date ?? "", date_phrase: "",
       ask: items.filter((i) => i.kind === "ask").map((i) => i.text), tell: items.filter((i) => i.kind === "tell").map((i) => i.text),
-      evidence: "", call_time: "", call_zone: "mine", repeat: (t.repeat as Followup["repeat"]) ?? "none", title_own: t.title_own ?? "", event_time: t.event_time ?? "",
+      evidence: "", call_time: t.call_time ?? "", call_zone: t.call_zone === "theirs" ? "theirs" : "mine", repeat: (t.repeat as Followup["repeat"]) ?? "none", title_own: t.title_own ?? "", event_time: t.event_time ?? "",
       ask_own: items.find((i) => i.kind === "ask_own")?.text ?? "",
     };
   }
@@ -609,15 +757,31 @@ export class ChatStore extends DurableObject<Env> {
 
     if (action === "noop") return clearButtons(this.env, this.chatId, msg.message_id);
     if (action === "demo") {
+      // "More languages" and "Back" swap the keys under the same message.
+      if (arg === "more" || arg === "first") return setButtons(this.env, this.chatId, msg.message_id, demoKeys(arg === "more"));
       await clearButtons(this.env, this.chatId, msg.message_id);
       return this.onDemo(arg);
     }
     if (action === "forget") {
-      for (const t of ["threads", "items", "checkins", "inbox", "notes", "tr"]) this.sql.exec(`DELETE FROM ${t}`);
+      for (const t of ["threads", "items", "checkins", "inbox", "notes", "tr", "contacts", "phones"]) this.sql.exec(`DELETE FROM ${t}`);
       this.set("awaiting", null);
+      this.set("linking", null);
       this.set("digest_at", null);
       await editText(this.env, this.chatId, msg.message_id, "Done. I hold nothing about your people now.");
       return;
+    }
+
+    if (action === "cal") return this.onCalendar(arg.split(",").map(Number));
+    // "Undo" or "Change" under several saved things: show one button for each, so they can say which.
+    if (action === "pick") {
+      const ids = many ?? "";
+      if (arg === "back") return setButtons(this.env, this.chatId, msg.message_id, await this.manyButtons(ids));
+      const open = ids.split(",").map((x) => this.thread(Number(x))).filter((t): t is ThreadRow => Boolean(t) && t!.status === "open");
+      if (open.length === 0) return clearButtons(this.env, this.chatId, msg.message_id);
+      const rows: Button[][] = [];
+      for (const t of open) rows.push([{ text: `${arg === "undo" ? "↩" : "✎"} ${t.person}: ${await this.titleOf(t)}`.slice(0, 48), callback_data: `${arg}:${t.id}:m` }]);
+      rows.push([{ text: "«", callback_data: `pick:back:${ids}` }]);
+      return setButtons(this.env, this.chatId, msg.message_id, rows);
     }
 
     if (action === "undo" || action === "edit") {
@@ -644,12 +808,13 @@ export class ChatStore extends DurableObject<Env> {
     if (action === "call" && c.status === "sent") {
       this.sql.exec("UPDATE checkins SET status = 'acted', followup_at = ? WHERE id = ?", now + (t.demo ? 0.5 * MIN : 25 * MIN), id);
       await clearButtons(this.env, this.chatId, msg.message_id);
-      await this.say(esc(await this.own("callReply", { person: t.person })));
+      await this.sayWithChat(esc(await this.own("callReply", { person: t.person }, this.langOf(t))), t.demo ? undefined : await this.chatButton(t.person));
     } else if (action === "later" && c.status === "sent") {
       const at = now + (t.demo ? 1 : 3 * 60) * MIN;
       this.sql.exec("UPDATE checkins SET status = 'pending', due_at = ?, followup_at = NULL WHERE id = ?", at, id);
       await clearButtons(this.env, this.chatId, msg.message_id);
-      await this.say(esc(await this.own("laterReply", { when: fmtTime(at, this.homeTz) })));
+      // In the demo the reminder is back in a minute, and the visitor's clock is not known: no time is named.
+      await this.say(esc(t.demo ? await this.own("againAt", {}, this.langOf(t)) : await this.remindAgain(at)));
     } else if (action === "skip" && c.status === "sent") {
       this.sql.exec("UPDATE checkins SET status = 'skipped' WHERE id = ?", id);
       await clearButtons(this.env, this.chatId, msg.message_id);
@@ -659,9 +824,9 @@ export class ChatStore extends DurableObject<Env> {
       this.set("awaiting", null);
       await clearButtons(this.env, this.chatId, msg.message_id);
       if (t.demo) {
-        const lang = t.lang && LANGUAGES[t.lang] ? t.lang : this.lang;
+        const lang = this.langOf(t);
         this.dropThread(t.id);
-        await this.say(`${esc(await this.own("demoEnd", {}, lang))}\n${REPO}`);
+        await this.say(`${this.isOwner || this.open ? esc(await this.own("demoEndOpen", {}, lang)) : `${esc(await this.own("demoEnd", {}, lang))}\n${REPO}`}`);
       } else if (action === "close") {
         this.closeThread(t.id);
         this.note(t, "All good.");
@@ -681,10 +846,13 @@ export class ChatStore extends DurableObject<Env> {
     return this.one<ThreadRow>("SELECT * FROM threads WHERE id = ?", id);
   }
 
-  private saveThread(f: Followup, memoMsg: number | null, plan: PlannedCheckin[], now: number, demo: boolean): number {
+  private saveThread(f: Followup, memoMsg: number | null, plan: PlannedCheckin[], now: number, demo: boolean, lang = this.lang): number {
     const date = parseYmd(f.event_date) ? f.event_date : null;
     const repeat = f.repeat && f.repeat !== "none" && date ? f.repeat : null;
-    this.sql.exec("INSERT INTO threads (person, relation, title, event_date, memo_msg, demo, lang, repeat, title_own, event_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", f.person, f.relation, f.title, date, memoMsg, demo ? 1 : 0, this.lang, repeat, f.title_own || null, f.event_time || null, now);
+    // A corrected thing keeps its number, so the buttons under the earlier message still find it.
+    const reuse = this.reuseId;
+    this.reuseId = null;
+    this.sql.exec("INSERT INTO threads (id, person, relation, title, event_date, memo_msg, demo, lang, repeat, title_own, event_time, call_time, call_zone, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", reuse, f.person, f.relation, f.title, date, memoMsg, demo ? 1 : 0, lang, repeat, f.title_own || null, f.event_time || null, f.call_time || null, f.call_time ? f.call_zone : null, now);
     const id = this.one<{ id: number }>("SELECT last_insert_rowid() AS id")!.id;
     if (!demo && !this.get("digest_at")) this.set("digest_at", String(this.nextSunday(now)));
     // Row ids are reused after a delete: nothing left over from an earlier thread may attach to this one.
@@ -759,9 +927,26 @@ export class ChatStore extends DurableObject<Env> {
     const next = all.find((c) => c.status === "pending");
     if (!next && !all.some((c) => ["sent", "acted", "asked"].includes(c.status))) {
       this.closeThread(t.id);
-      return this.own("last", { person: t.person });
+      return this.own("last", { person: t.person }, this.langOf(t));
     }
-    return next ? this.own("again", { person: t.person, when: fmtDateTime(next.due_at, this.homeTz) }) : this.own("waiting", { person: t.person });
+    return next ? this.remindAgain(next.due_at, t.person) : this.own("waiting", { person: t.person }, this.langOf(t));
+  }
+
+  /** "/language Konkani" keeps Kalaji in one language. "/language auto" goes back to following whatever was last spoken. */
+  private async onLanguage(want: string): Promise<void> {
+    const w = want.toLowerCase();
+    if (w === "auto") {
+      this.set("lang_fixed", null);
+      return void (await this.say("Okay. I'll answer in whatever language you last used."));
+    }
+    const code = Object.keys(LANGUAGES).find((c) => LANGUAGES[c].toLowerCase() === w || c.split("-")[0] === w);
+    if (!code) {
+      const names = Object.values(LANGUAGES).sort().join(", ");
+      return void (await this.say(`I listen in ${Object.keys(LANGUAGES).length} languages: ${esc(names)}.\n\nI answer in the one you last used. To keep me in one: <code>/language Konkani</code>. To go back: <code>/language auto</code>.`));
+    }
+    this.set("lang", code);
+    this.set("lang_fixed", "1");
+    await this.say(`Okay, ${LANGUAGES[code]} from here on.${canSpeak(code) ? "" : " Reminders in it come as text: Sarvam has no voice for it yet."}`);
   }
 
   /** "/city Pune" sets where you are; "/theircity Mysuru" sets where your people are. */
@@ -775,7 +960,7 @@ export class ChatStore extends DurableObject<Env> {
     const zone = await findTimeZone(this.env, place);
     if (!zone) return void (await this.say("I couldn't place that. Try the nearest big city."));
     this.set(theirs ? "their_tz" : "home_tz", zone);
-    await this.say(`Done. ${theirs ? "For them" : "For you"} it's ${fmtTime(Date.now(), zone)} now (${esc(zone)}).`);
+    await this.say(`Done. ${theirs ? "For them" : "For you"} it's ${fmtWhen(Date.now(), { tz: zone, lang: "en-IN", now: Date.now(), only: "time" })} now (${esc(zone)}).`);
   }
 
   private async onThreads(): Promise<void> {
@@ -787,8 +972,8 @@ export class ChatStore extends DurableObject<Env> {
       const next = all.find((c) => c.status === "pending");
       const unanswered = all.filter((c) => c.status === "sent").length;
       return (
-        `<b>${esc(t.person)}</b> · ${esc(t.title)}${t.event_date ? ` · ${fmtDate(t.event_date)}` : ""}\n` +
-        (next ? `⏰ ${fmtDateTime(next.due_at, this.homeTz)}` : "No more reminders planned") + (unanswered ? ` · ${unanswered} waiting on you` : "")
+        `<b>${esc(t.person)}</b> · ${esc(t.title)}${t.event_date ? ` · ${this.when(t.event_date, "label", "en-IN", this.theirTz)}` : ""}\n` +
+        (next ? `⏰ ${this.when(next.due_at, "label", "en-IN")}` : "No more reminders planned") + (unanswered ? ` · ${unanswered} waiting on you` : "")
       );
     });
     await this.say(lines.join("\n\n"));
@@ -812,8 +997,10 @@ export class ChatStore extends DurableObject<Env> {
     const lines: string[] = [`<b>📞 ${esc(name)}</b>`];
     for (const t of open) {
       const [title, q] = await Promise.all([this.titleOf(t), this.questionOf(t)]);
-      const own = q ? [q] : [];
-      lines.push("", `<b>${esc(title)}</b>${t.event_date ? ` · ${fmtDate(t.event_date)}` : ""}`, ...own.map((a) => `• ${esc(a)}`));
+      // "How did it go?" is not a question for something that has not happened yet.
+      const ahead = !!t.event_date && t.event_date > ymd(localParts(Date.now(), this.theirTz));
+      const own = q && !ahead ? [q] : [];
+      lines.push("", `<b>${esc(title)}</b>${t.event_date ? ` · ${esc(this.when(t.event_date, "label", this.lang, this.theirTz))}` : ""}`, ...own.map((a) => `• ${esc(a)}`));
       said.push(title, ...own);
     }
     if (last.length) {
@@ -828,12 +1015,132 @@ export class ChatStore extends DurableObject<Env> {
     const spoken = said.length > 1 ? said.map((x) => x.replace(/[.?!।]+$/, "")).join(". ").slice(0, 600) + "." : "";
     if (spoken && words.length < 1000) {
       try {
-        if (await sendVoice(this.env, this.chatId, await speak(this.env, spoken, this.lang), { caption: words })) return;
+        if (await this.sayWithChat(words, await this.chatButton(name), await speak(this.env, spoken, this.lang))) return;
       } catch (err) {
         console.log("voice failed", String(err));
       }
     }
-    await this.say(words);
+    await this.sayWithChat(words, await this.chatButton(name));
+  }
+
+  // ---- their Telegram chat, and the calendar --------------------------------
+
+  private knownPeople(): string[] {
+    return this.rows<{ person: string }>("SELECT DISTINCT person FROM threads WHERE demo = 0 UNION SELECT DISTINCT person FROM notes").map((r) => r.person);
+  }
+
+  private contactOf(person: string): { person: string; tg_id: number; username: string | null; name: string | null } | null {
+    return this.byPerson("contacts", person);
+  }
+
+  /**
+   * A button that opens the chat with that person, where the call button is one tap away.
+   * A bot cannot place a call itself. Without a username the link works only if their privacy settings allow it.
+   */
+  private async chatButton(person: string): Promise<Button[][] | undefined> {
+    const rows: Button[][] = [];
+    const c = this.contactOf(person);
+    if (c) rows.push([{ text: `📞 ${await this.own("openChat", { person: c.person })}`, url: c.username ? `https://t.me/${c.username}` : `tg://user?id=${c.tg_id}` }]);
+    // No link can start a WhatsApp call. This one opens the chat, and the call button is at the top of it.
+    const p = this.byPerson<{ person: string; phone: string }>("phones", person);
+    if (p) rows.push([{ text: `💬 ${await this.own("openWa", { person: p.person })}`, url: `https://wa.me/${p.phone}` }]);
+    return rows.length ? rows : undefined;
+  }
+
+  /** "/link Amma" asks which Telegram contact Amma is. "/unlink Amma" forgets it. "/link" alone lists who is linked. */
+  private async onLink(text: string): Promise<void> {
+    // "/link Amma +91 98765 43210" gives the number in the same breath.
+    const said = text.replace(/^\/\w+\s*/, "").trim();
+    const people = this.knownPeople();
+    // A name Kalaji knows is taken whole, so "Flat 402 98765 43210" does not lose its 402 to the number.
+    const NUM = /^[\s:;,\-–—]*(\(?\s*\+?\d[\d\s().-]{6,20})$/;
+    const whole = people.filter((k) => said.toLowerCase().startsWith(k.toLowerCase()) && NUM.test(said.slice(k.length))).sort((a, b) => b.length - a.length)[0];
+    const number = whole ? NUM.exec(said.slice(whole.length))![1].trim() : (/\(?\s*\+?\d[\d\s().-]{6,20}$/.exec(said)?.[0] ?? "");
+    // "Amma: +91…" and "Amma - +91…" are still Amma.
+    const person = (whole ?? (number ? said.slice(0, said.length - number.length) : said)).replace(/[\s:;,(\-–—]+$/, "").trim().slice(0, 40);
+    if (text.startsWith("/unlink")) {
+      if (person) for (const table of ["contacts", "phones"] as const) for (let r = this.byPerson(table, person); r; r = this.byPerson(table, person)) this.sql.exec(`DELETE FROM ${table} WHERE person = ?`, r.person);
+      if (person && this.linking()?.toLowerCase() === person.toLowerCase()) this.set("linking", null);
+      return void (await this.say(esc(await this.own("unlinked", { person: person || "?" }))));
+    }
+    if (!person) {
+      const linked = this.rows<{ person: string; name: string | null; phone: string | null }>(
+        "SELECT c.person, c.name, p.phone FROM contacts c LEFT JOIN phones p ON p.person = c.person UNION SELECT p.person, NULL, p.phone FROM phones p WHERE p.person NOT IN (SELECT person FROM contacts) ORDER BY 1",
+      );
+      const list = linked.length ? linked.map((c) => `• <b>${esc(c.person)}</b>${c.name ? ` → Telegram: ${esc(c.name)}` : ""}${c.phone ? ` → WhatsApp: +${esc(c.phone)}` : ""}`).join("\n") + "\n\n" : "";
+      return void (await this.say(`${list}${esc(await this.own("linkHow"))}\n<code>/link Amma</code>\n<code>/link Amma +91 98765 43210</code>`));
+    }
+    // Use the spelling Kalaji already has for this person, so the button turns up on their reminders.
+    // A link made earlier under another spelling of capitals is the same person too.
+    const name = people.find((k) => k.toLowerCase() === person.toLowerCase()) ?? this.byPerson("contacts", person)?.person ?? this.byPerson("phones", person)?.person ?? person;
+    this.set("linking", JSON.stringify({ person: name, at: Date.now() }));
+    if (number) return this.onPhone(number);
+    await askForContact(this.env, this.chatId, esc(await this.own("linkAsk", { person: name })), await this.own("linkPick", { person: name }), 1);
+  }
+
+  private async onContact(user: { user_id: number; first_name?: string; username?: string } | undefined): Promise<void> {
+    const person = this.linking();
+    if (!user) return;
+    // The picker was left open too long: say how to start again, and put the keyboard away.
+    if (!person) return void (await sendAndHideKeyboard(this.env, this.chatId, `${esc(await this.own("linkHow"))}\n<code>/link Amma</code>`));
+    this.set("linking", null);
+    this.oneSpelling("contacts", person);
+    this.sql.exec("INSERT INTO contacts (person, tg_id, username, name) VALUES (?, ?, ?, ?) ON CONFLICT(person) DO UPDATE SET tg_id = excluded.tg_id, username = excluded.username, name = excluded.name", person, user.user_id, user.username ?? null, user.first_name ?? null);
+    await sendAndHideKeyboard(this.env, this.chatId, esc(await this.own("linked", { person })));
+  }
+
+  /**
+   * A phone number for the WhatsApp button: typed, or on a contact card the person chose to send.
+   * A card for someone who is also on Telegram links that account too.
+   */
+  private async onPhone(raw: string, user?: { user_id: number; first_name?: string }): Promise<void> {
+    const person = this.linking();
+    if (!person) return void (await this.say(`${esc(await this.own("linkHow"))}\n<code>/link Amma</code>`));
+    const phone = waDigits(raw, this.theirTz);
+    if (!phone) return void (await this.say(esc(await this.own("badNumber"))));
+    this.set("linking", null);
+    this.oneSpelling("phones", person);
+    if (user) this.oneSpelling("contacts", person);
+    this.sql.exec("INSERT INTO phones (person, phone) VALUES (?, ?) ON CONFLICT(person) DO UPDATE SET phone = excluded.phone", person, phone);
+    // A card for a different account than the one linked before drops the old username, which belonged to that account.
+    if (user) this.sql.exec("INSERT INTO contacts (person, tg_id, username, name) VALUES (?, ?, NULL, ?) ON CONFLICT(person) DO UPDATE SET username = CASE WHEN contacts.tg_id = excluded.tg_id THEN contacts.username ELSE NULL END, tg_id = excluded.tg_id, name = excluded.name", person, user.user_id, user.first_name ?? null);
+    // The number is said back as saved, so a country code Kalaji had to guess is seen at once.
+    await sendAndHideKeyboard(this.env, this.chatId, `${esc(await this.own("linkedWa", { person }))}\n💬 +${phone}`);
+  }
+
+  /** What goes in the calendar for one saved thing: the day itself, or the reminder time when there is no day. */
+  private async calEvent(t: ThreadRow): Promise<CalEvent | null> {
+    const repeat = (t.repeat === "yearly" || t.repeat === "monthly" || t.repeat === "weekly" ? t.repeat : null) as CalEvent["repeat"];
+    // A birthday or anything else that repeats carries no question: the one saved belongs to this time only.
+    const question = repeat ? "" : await this.questionOf(t).catch(() => "");
+    const base = { uid: `kalaji-${t.id}-${t.created_at}@kalaji.dev`, title: `${t.person}: ${await this.titleOf(t)}`, details: [question, "ಕಾಳಜಿ · kalaji.dev"].filter(Boolean).join("\n"), repeat };
+    const d = parseYmd(t.event_date ?? "");
+    // Something to do yourself is at the time you set for it, on the clock you named; something happening to them is on theirs.
+    const mine = !this.one("SELECT 1 AS x FROM items WHERE thread_id = ? AND kind = 'ask'", t.id);
+    const todo = mine ? /^(\d{1,2}):(\d{2})$/.exec(t.call_time ?? "") : null;
+    const hm = todo ?? /^(\d{1,2}):(\d{2})$/.exec(t.event_time ?? "");
+    if (d && hm) {
+      const tz = todo ? (t.call_zone === "theirs" ? this.theirTz : this.homeTz) : mine ? this.homeTz : this.theirTz;
+      return { ...base, startAt: zonedToUtc(d.y, d.m, d.d, Number(hm[1]), Number(hm[2]), tz) };
+    }
+    if (d) return { ...base, date: t.event_date! };
+    const next = this.one<{ t: number | null }>("SELECT MIN(due_at) AS t FROM checkins WHERE thread_id = ? AND status = 'pending'", t.id)?.t;
+    return next ? { ...base, startAt: next, minutes: 15 } : null;
+  }
+
+  /** Send the saved things as a calendar file, with a Google Calendar link for each. */
+  private async onCalendar(ids: number[]): Promise<void> {
+    const events: CalEvent[] = [];
+    for (const id of ids) {
+      const t = this.thread(id);
+      const e = t && t.status === "open" ? await this.calEvent(t) : null;
+      if (e) events.push(e);
+    }
+    if (events.length === 0) return void (await this.say(esc(await this.own("calNothing"))));
+    const file = new TextEncoder().encode(icsFile(events, Date.now()));
+    const buttons = events.map((e) => [{ text: events.length > 1 ? `Google · ${e.title}`.slice(0, 40) : "Google Calendar", url: googleLink(e) }]);
+    const caption = esc(await this.own("calCaption"));
+    if (!(await sendFile(this.env, this.chatId, file, "kalaji.ics", "text/calendar", { caption, buttons }))) await this.say(caption, buttons);
   }
 
   /** The question in their own words when Kalaji has it in this language; otherwise translated. */
@@ -845,11 +1152,16 @@ export class ChatStore extends DurableObject<Env> {
     // The commonest question has a set form in Kannada, built on the matter as they named it.
     if (lang === "kn-IN" && this.get("tone") !== "informal") {
       const noun = t.title_own && t.title_own.split(/\s+/).length <= 3 && !/(ಬೇಕು|ಬೇಕಂತೆ|ತಾರೆ|ತಾರಂತೆ|ದ್ದಾರೆ|ಇದೆ|ಅಂತೆ)$/.test(t.title_own);
-      if (/^how did .+ go\?$/i.test(english) && noun && t.lang === lang) return Promise.resolve(`${t.title_own} ಹೇಗಾಯ್ತು?`);
+      // The model words the same question several ways ("How did it go?", "How was it?", "How is it?").
+      // For something with a day, asked once that day has come, they are all this one.
+      const howItWent = /^how did .+ go\?$/i.test(english) || (!!t.event_date && /^how (was|is) .+\?$/i.test(english));
+      if (howItWent && noun && t.lang === lang) return Promise.resolve(`${t.title_own} ಹೇಗಾಯ್ತು?`);
       if (/^what did the doctor say\??$/i.test(english)) return Promise.resolve("Doctor ಏನು ಹೇಳಿದ್ರು?");
       if (/^how are you feeling( now)?\??$/i.test(english)) return Promise.resolve("ಈಗ ಹೇಗಿದ್ದೀರಾ?");
     }
-    if (own && t.lang === lang && inScriptOf(own, lang) && this.get("tone") !== "informal") return Promise.resolve(own);
+    // A question that came back in plain English for a memo in another language is not "their own words".
+    const inTheirScript = own ? inScriptOf(own, lang) && (lang === "en-IN" || hasOwnScript(own)) : false;
+    if (own && t.lang === lang && inTheirScript && this.get("tone") !== "informal") return Promise.resolve(own);
     return this.loc(english, lang);
   }
 
@@ -871,8 +1183,8 @@ export class ChatStore extends DurableObject<Env> {
       const last = this.one<{ text: string; at: number }>("SELECT text, at FROM notes WHERE person = ? ORDER BY at DESC LIMIT 1", name);
       const lines = [`<b>${esc(name)}</b>`];
       if (open.length) lines.push((await Promise.all(open.map((t) => this.titleOf(t)))).map(esc).join(" · "));
-      if (next) lines.push(`⏰ ${fmtDateTime(next, this.homeTz)}`);
-      if (last) lines.push(`<i>${fmtDate(ymd(localParts(last.at, this.homeTz)))}: ${esc(last.text)}</i>`);
+      if (next) lines.push(`⏰ ${esc(this.when(next))}`);
+      if (last) lines.push(`<i>${esc(this.when(ymd(localParts(last.at, this.homeTz))))}: ${esc(last.text)}</i>`);
       if (!open.length && !last) lines.push(`<i>${esc(await this.own("nothingOpen"))}</i>`);
       blocks.push(lines.join("\n"));
     }
@@ -901,7 +1213,7 @@ export class ChatStore extends DurableObject<Env> {
     const titles = await Promise.all(coming.map((c) => this.titleOf(c)));
     const lines = [`<b>🗓 ${esc(title)}</b>`];
     if (heard.length) lines.push("", `<b>${esc(hHeard)}</b>`, ...heard.map((n) => `• ${esc(n.person)}: ${esc(n.text)}`));
-    if (coming.length) lines.push("", `<b>${esc(hComing)}</b>`, ...coming.map((c, i) => `• ${esc(c.person)} · ${esc(titles[i])} · ${fmtDateTime(c.due_at, this.homeTz)}`));
+    if (coming.length) lines.push("", `<b>${esc(hComing)}</b>`, ...coming.map((c, i) => `• ${esc(c.person)} · ${esc(titles[i])} · ${esc(this.when(c.due_at))}`));
     if (quiet.length) lines.push("", `<b>${esc(hQuiet)}</b>`, `• ${esc(quiet.join(", "))}`);
     const words = lines.join("\n");
 
@@ -931,7 +1243,7 @@ export class ChatStore extends DurableObject<Env> {
     const asks = items.filter((i) => i.kind === "ask").map((i) => i.text);
     const tells = items.filter((i) => i.kind === "tell").map((i) => i.text);
     const now = Date.now();
-    const lang = t.lang && LANGUAGES[t.lang] ? t.lang : this.lang;
+    const lang = this.langOf(t);
 
     // How long ago the day was is worked out now, so a postponed reminder never says "today" a day late.
     const today = ymd(localParts(now, this.theirTz));
@@ -956,7 +1268,9 @@ export class ChatStore extends DurableObject<Env> {
     const words = lines.join("\n");
 
     const row1: Button[] = [{ text: `📞 ${calling}`, callback_data: `call:${c.id}` }];
-    if (draft) row1.push({ text: `💬 ${send}`, url: `https://wa.me/?text=${encodeURIComponent(draft)}` });
+    // With the person's number linked, the message opens in their own WhatsApp chat; without it, WhatsApp asks whom to send it to.
+    const wa = this.byPerson<{ person: string; phone: string }>("phones", t.person)?.phone ?? "";
+    if (draft) row1.push({ text: `💬 ${send}`, url: `https://wa.me/${t.demo ? "" : wa}?text=${encodeURIComponent(draft)}` });
     const buttons = [row1, [{ text: later, callback_data: `later:${c.id}` }, { text: skip, callback_data: `skip:${c.id}` }]];
 
     // One message: the spoken reminder, the words under it, and the buttons. Text alone if the voice fails.
@@ -978,7 +1292,7 @@ export class ChatStore extends DurableObject<Env> {
     const t = this.thread(c.thread_id);
     if (!t || t.status !== "open") return;
     if (c.card_msg) await clearButtons(this.env, this.chatId, c.card_msg);
-    const lang = t.lang && LANGUAGES[t.lang] ? t.lang : this.lang;
+    const lang = this.langOf(t);
     const [question, good, nothing] = await Promise.all([this.own("how", { person: t.person }, lang), this.own("allGood", {}, lang), this.own("nothingNew", {}, lang)]);
     const asked = await this.say(`<b>${esc(question)}</b>`, [[{ text: `👍 ${good}`, callback_data: `close:${c.id}` }, { text: nothing, callback_data: `same:${c.id}` }]]);
     this.set("awaiting", JSON.stringify({ kind: "outcome", checkin: c.id, msg: asked, at: Date.now() }));
@@ -995,10 +1309,10 @@ export class ChatStore extends DurableObject<Env> {
     if (t.demo) {
       this.set("awaiting", null);
       if (waiting.msg) await clearButtons(this.env, this.chatId, waiting.msg);
-      const lang = t.lang && LANGUAGES[t.lang] ? t.lang : this.lang;
+      const lang = this.langOf(t);
       this.dropThread(t.id);
       await this.say(esc(await this.own("noted", {}, lang)), undefined, msgId);
-      return void (await this.say(`${esc(await this.own("demoEnd", {}, lang))}\n${REPO}`));
+      return void (await this.say(`${this.isOwner || this.open ? esc(await this.own("demoEndOpen", {}, lang)) : `${esc(await this.own("demoEnd", {}, lang))}\n${REPO}`}`));
     }
     await typing(this.env, this.chatId);
     const out = await readOutcome(this.env, `${t.person}, ${t.title}`, said);
@@ -1045,7 +1359,9 @@ export class ChatStore extends DurableObject<Env> {
 
   private async onDemo(langCode = "kn-IN"): Promise<void> {
     const d = DEMOS[langCode] ?? DEMOS["kn-IN"];
-    this.set("lang", DEMOS[langCode] ? langCode : "kn-IN");
+    const lang = DEMOS[langCode] ? langCode : "kn-IN";
+    // The demo speaks the language picked for it. A language pinned with /language is left as it is.
+    if (!this.get("lang_fixed")) this.set("lang", lang);
     if (!this.isOwner && this.env.PUBLIC_DEMO !== "true") return void (await this.say("A public demo is coming."));
     const today = ymd(localParts(Date.now(), this.homeTz));
     const [day, n] = (this.get("demo_count") ?? "|0").split("|");
@@ -1074,33 +1390,77 @@ export class ChatStore extends DurableObject<Env> {
       call_zone: "mine",
       repeat: "none",
     };
-    const [head, imagine, soon] = await Promise.all([this.own("demoHead"), this.own("demoImagine"), this.own("demoSoon")]);
+    const [head, imagine, soon] = await Promise.all([this.own("demoHead", {}, lang), this.own("demoImagine", {}, lang), this.own("demoSoon", {}, lang)]);
     await this.say(`<b>${esc(head)}</b>\n\n${esc(imagine)}\n<blockquote>${esc(d.memo)}</blockquote>\n${esc(soon)}`);
     // One reminder and nothing after it: a demo must never come back the next day.
     for (const old of this.rows<{ id: number }>("SELECT id FROM threads WHERE demo = 1")) this.dropThread(old.id);
-    this.saveThread(f, null, [{ dueAt: now + 20_000, label: "the day itself" }], now, true);
+    this.saveThread(f, null, [{ dueAt: now + 20_000, label: "the day itself" }], now, true, lang);
     await this.scheduleNext();
   }
 }
 
-/** The same invented memo in five languages, each with the word that language uses for a grandmother. */
+/** The same invented memo in nineteen languages, each with the word that language uses for a grandmother. */
 const DEMOS: Record<string, { person: string; memo: string; ask: string }> = {
   "kn-IN": { person: "Ajji", memo: "ಅಜ್ಜಿಗೆ ಇವತ್ತು eye appointment ಇದೆ, doctor ಏನು ಹೇಳ್ತಾರೆ ನೋಡ್ಬೇಕು.", ask: "Doctor ಏನು ಹೇಳಿದ್ರು?" },
   "hi-IN": { person: "Dadi", memo: "दादी का आज eye appointment है, देखना है doctor क्या कहते हैं।", ask: "Doctor ने क्या कहा?" },
   "ta-IN": { person: "Paatti", memo: "பாட்டிக்கு இன்னைக்கு eye appointment இருக்கு, doctor என்ன சொல்றாங்கன்னு பார்க்கணும்.", ask: "Doctor என்ன சொன்னாங்க?" },
   "te-IN": { person: "Ammamma", memo: "అమ్మమ్మకి ఈరోజు eye appointment ఉంది, doctor ఏం చెప్తారో చూడాలి.", ask: "Doctor ఏం చెప్పారు?" },
   "en-IN": { person: "Grandma", memo: "Grandma has her eye appointment today. I want to know what the doctor says.", ask: "What did the doctor say?" },
+  // Written and then checked by a second reader against dictionaries and corpora; not yet read by native speakers.
+  "mr-IN": { person: "Aaji", memo: "आजीची आज eye appointment आहे, बघूया doctor काय म्हणतात.", ask: "Doctor काय म्हणाले?" },
+  "bn-IN": { person: "Dida", memo: "দিদার আজ eye appointment আছে, দেখি ডাক্তার কী বলেন।", ask: "ডাক্তার কী বললেন?" },
+  "gu-IN": { person: "Dadi", memo: "દાદીની આજે eye appointment છે, જોઈએ doctor શું કહે છે.", ask: "Doctorએ શું કહ્યું?" },
+  "pa-IN": { person: "Dadi", memo: "ਦਾਦੀ ਦੀ ਅੱਜ eye appointment ਹੈ, ਦੇਖਦੇ ਹਾਂ doctor ਕੀ ਕਹਿੰਦੇ ਨੇ।", ask: "Doctor ਨੇ ਕੀ ਕਿਹਾ?" },
+  "ml-IN": { person: "Ammoomma", memo: "അമ്മൂമ്മയ്ക്ക് ഇന്ന് eye appointment ഉണ്ട്, doctor എന്താ പറയുന്നതെന്ന് നോക്കാം.", ask: "Doctor എന്താ പറഞ്ഞത്?" },
+  "od-IN": { person: "Jejema", memo: "ଜେଜେମାଙ୍କର ଆଜି eye appointment ଅଛି, doctor କ'ଣ କହୁଛନ୍ତି ଦେଖିବା।", ask: "Doctor କ'ଣ କହିଲେ?" },
+  "ur-IN": { person: "Dadi", memo: "دادی کی آج آنکھوں کی اپائنٹمنٹ ہے، دیکھتے ہیں ڈاکٹر کیا کہتے ہیں۔", ask: "ڈاکٹر نے کیا کہا؟" },
+  "ne-IN": { person: "Hajurama", memo: "हजुरआमाको आज eye appointment छ, doctor ले के भन्नुहुन्छ हेरौँ।", ask: "Doctor ले के भन्नुभयो?" },
+  "as-IN": { person: "Aita", memo: "আইতাৰ আজি eye appointment আছে, ডাক্তৰে কি কয় চাব লাগিব।", ask: "ডাক্তৰে কি ক'লে?" },
+  "sa-IN": { person: "Pitamahi", memo: "अद्य पितामह्याः नेत्रपरीक्षा अस्ति, वैद्यः किं वदति इति पश्यामः।", ask: "वैद्यः किम् उक्तवान्?" },
+  "kok-IN": { person: "Aaji", memo: "आजयेक आयज eye appointment आसा, दोतोर कितें म्हणटात तें पळोवया.", ask: "दोतोरांनी कितें सांगलें?" },
+  "mai-IN": { person: "Nani", memo: "आइ नानीक eye appointment छनि, देखा चाही doctor की कहै छथि।", ask: "Doctor की कहलनि?" },
+  "doi-IN": { person: "Dadi", memo: "दादी दी अज्ज eye appointment ऐ, दिक्खने आं doctor केह् आखदे न।", ask: "Doctor होरें केह् आखेआ?" },
+  "sd-IN": { person: "Nani", memo: "नानीअ जी अॼु eye appointment आहे, ॾिसूं त doctor छा था चवनि।", ask: "Doctor छा चयो?" },
 };
+
+/**
+ * The language picker for the demo. The first screen has the eleven languages Kalaji also speaks;
+ * the second has the ones where a reminder arrives as text. Kashmiri, Manipuri, Bodo and Santali
+ * are left out: no line in them could be checked well enough to put in front of a speaker.
+ */
+const DEMO_NAMES: [string, string][][] = [
+  [["kn-IN", "ಕನ್ನಡ"], ["hi-IN", "हिन्दी"], ["ta-IN", "தமிழ்"], ["te-IN", "తెలుగు"], ["ml-IN", "മലയാളം"], ["mr-IN", "मराठी"], ["bn-IN", "বাংলা"], ["gu-IN", "ગુજરાતી"], ["pa-IN", "ਪੰਜਾਬੀ"], ["od-IN", "ଓଡ଼ିଆ"], ["en-IN", "English"]],
+  [["ur-IN", "اردو"], ["ne-IN", "नेपाली"], ["as-IN", "অসমীয়া"], ["sa-IN", "संस्कृतम्"], ["kok-IN", "कोंकणी"], ["mai-IN", "मैथिली"], ["doi-IN", "डोगरी"], ["sd-IN", "सिन्धी"]],
+];
+function demoKeys(more: boolean): Button[][] {
+  const names = DEMO_NAMES[more ? 1 : 0];
+  const rows: Button[][] = [];
+  for (let i = 0; i < names.length; i += 3) rows.push(names.slice(i, i + 3).map(([code, text]) => ({ text, callback_data: `demo:${code}` })));
+  rows.push([more ? { text: "‹ Back", callback_data: "demo:first" } : { text: "More languages ›", callback_data: "demo:more" }]);
+  return rows;
+}
 
 type Phrase = { en: (v: Record<string, string>) => string; kn?: (v: Record<string, string>) => string };
 
 /** What Kalaji says. Short, and said the way a person would say it. */
 const PHRASES = {
-  saved: { en: (v) => `Got it. ${v.person}: ${v.title}. I'll remind you on ${v.when}.`, kn: (v) => `ಸರಿ. ${v.person}: ${v.title}. ${v.when}ಕ್ಕೆ ನೆನಪಿಸ್ತೀನಿ.` },
-  savedMore: { en: (v) => `Got it. ${v.person}: ${v.title}. I'll remind you on ${v.when}, and check again after.`, kn: (v) => `ಸರಿ. ${v.person}: ${v.title}. ${v.when}ಕ್ಕೆ ನೆನಪಿಸ್ತೀನಿ, ಆಮೇಲೆ ಇನ್ನೊಂದ್ಸಲ ಕೇಳ್ತೀನಿ.` },
+  saved: { en: (v) => `Got it. ${v.person}: ${v.title}. I'll remind you ${v.when}.`, kn: (v) => `ಸರಿ. ${v.person}: ${v.title}. ${v.when} ನೆನಪಿಸ್ತೀನಿ.` },
+  savedMore: { en: (v) => `Got it. ${v.person}: ${v.title}. I'll remind you ${v.when}, and check again after.`, kn: (v) => `ಸರಿ. ${v.person}: ${v.title}. ${v.when} ನೆನಪಿಸ್ತೀನಿ, ಆಮೇಲೆ ಇನ್ನೊಂದ್ಸಲ ಕೇಳ್ತೀನಿ.` },
   whoIsIt: { en: (v) => `What's your ${v.person}'s name?`, kn: (v) => `ನಿನ್ನ ${v.person} ಹೆಸರೇನು?` },
   gotName: { en: (v) => `Thanks. ${v.person} it is.`, kn: (v) => `ಸರಿ, ${v.person}.` },
   undo: { en: () => "Undo", kn: () => "ಬೇಡ" },
+  calendar: { en: () => "Add to calendar", kn: () => "Calendarಗೆ ಹಾಕು" },
+  calCaption: { en: () => "Open this file to add it to your calendar. For Google Calendar, use the button.", kn: () => "ಈ file ತೆರೆದ್ರೆ ನಿನ್ನ calendarಗೆ ಸೇರುತ್ತೆ. Google Calendar ಆದ್ರೆ ಕೆಳಗಿನ button ಒತ್ತು." },
+  calNothing: { en: () => "That one is no longer open, so there's nothing to add.", kn: () => "ಅದು ಈಗ ಇಲ್ಲ, calendarಗೆ ಹಾಕೋಕೆ ಏನೂ ಇಲ್ಲ." },
+  openChat: { en: (v) => `Open ${v.person} on Telegram`, kn: (v) => `Telegramನಲ್ಲಿ ${v.person}` },
+  openWa: { en: (v) => `Open ${v.person} on WhatsApp`, kn: (v) => `WhatsAppನಲ್ಲಿ ${v.person}` },
+  linkedWa: { en: (v) => `Done. Reminders about ${v.person} will now have a button that opens your WhatsApp chat with them. The call button is at the top of that chat.`, kn: (v) => `ಆಯ್ತು. ಇನ್ಮೇಲೆ ${v.person} ಬಗ್ಗೆ ನೆನಪಿಸುವಾಗ ಅವರ WhatsApp chat ತೆರೆಯೋ button ಇರುತ್ತೆ. Call button ಆ chat ಮೇಲ್ಗಡೆ ಇದೆ.` },
+  badNumber: { en: () => "I couldn't read that as a phone number. Send it with the country code, like +91 98765 43210.", kn: () => "ಆ number ಸರಿಯಾಗಿ ಗೊತ್ತಾಗ್ಲಿಲ್ಲ. Country code ಜೊತೆ ಕಳಿಸು: +91 98765 43210." },
+  linkAsk: { en: (v) => `Who is ${v.person} on Telegram? Tap the button below and pick them. I only see the one contact you choose.\n\nFor a WhatsApp button instead, send me ${v.person}'s number with the country code, like +91 98765 43210, or share their contact card.`, kn: (v) => `Telegramನಲ್ಲಿ ${v.person} ಯಾರು? ಕೆಳಗಿನ button ಒತ್ತಿ ಆರಿಸು. ನೀನು ಆರಿಸಿದ ಒಬ್ಬರನ್ನ ಮಾತ್ರ ನಾನು ನೋಡ್ತೀನಿ.\n\nWhatsApp button ಬೇಕಂದ್ರೆ ${v.person} number ಕಳಿಸು, country code ಜೊತೆ: +91 98765 43210. ಇಲ್ಲಾ ಅವರ contact card share ಮಾಡು.` },
+  linkPick: { en: (v) => `Choose ${v.person}`, kn: (v) => `${v.person} ಆರಿಸು` },
+  linked: { en: (v) => `Done. Reminders about ${v.person} will now have a button that opens your chat with them, ready to call.`, kn: (v) => `ಆಯ್ತು. ಇನ್ಮೇಲೆ ${v.person} ಬಗ್ಗೆ ನೆನಪಿಸುವಾಗ ಅವರ chat ತೆರೆಯೋ button ಇರುತ್ತೆ, ಅಲ್ಲಿಂದ call ಮಾಡಬಹುದು.` },
+  unlinked: { en: (v) => `Okay, ${v.person} is no longer linked.`, kn: (v) => `ಸರಿ, ${v.person} link ತೆಗೆದೆ.` },
+  linkHow: { en: () => "To put a call button on someone's reminders, link them to their Telegram account or their WhatsApp number:", kn: () => "ಯಾರದಾದ್ರೂ ನೆನಪಿಗೆ call button ಬೇಕಂದ್ರೆ, ಅವರ Telegram account ಅಥವಾ WhatsApp number link ಮಾಡು:" },
   change: { en: () => "Change", kn: () => "ಬದಲಾಯಿಸು" },
   removed: { en: () => "Okay, removed.", kn: () => "ಸರಿ, ತೆಗೆದೆ." },
   whatChange: { en: () => "What should I change? Say it or type it.", kn: () => "ಏನು ಬದಲಾಯಿಸ್ಲಿ? ಹೇಳು, ಇಲ್ಲಾ type ಮಾಡು." },
@@ -1110,22 +1470,25 @@ const PHRASES = {
   later: { en: () => "Later", kn: () => "ಆಮೇಲೆ" },
   skip: { en: () => "Skip", kn: () => "ಬಿಡು" },
   callReply: { en: (v) => `Go on, call ${v.person}. I'll ask you how it went in a bit.`, kn: () => "ಸರಿ, call ಮಾಡು. ಸ್ವಲ್ಪ ಹೊತ್ತಾದ ಮೇಲೆ ಹೇಗಾಯ್ತು ಅಂತ ಕೇಳ್ತೀನಿ." },
-  laterReply: { en: (v) => `Okay, I'll remind you again at ${v.when}.`, kn: (v) => `ಸರಿ, ${v.when}ಕ್ಕೆ ಮತ್ತೆ ನೆನಪಿಸ್ತೀನಿ.` },
+  laterReply: { en: (v) => `Okay, I'll remind you again ${v.when}.`, kn: (v) => `ಸರಿ, ${v.when} ಮತ್ತೆ ನೆನಪಿಸ್ತೀನಿ.` },
+  // For languages with no hand-written sentence: the day and time go on the next line, untranslated.
+  againAt: { en: () => "Okay, I'll remind you again.", kn: () => "ಸರಿ, ಮತ್ತೆ ನೆನಪಿಸ್ತೀನಿ." },
   how: { en: (v) => `How did it go with ${v.person}?`, kn: (v) => `${v.person} ಜೊತೆ ಹೇಗಾಯ್ತು?` },
   allGood: { en: () => "All good", kn: () => "ಎಲ್ಲಾ ಚೆನ್ನಾಗಿದೆ" },
   nothingNew: { en: () => "Nothing new yet", kn: () => "ಇನ್ನೂ ಗೊತ್ತಿಲ್ಲ" },
   done: { en: (v) => `Good to hear. I'm done with this one for ${v.person}.`, kn: () => "ಒಳ್ಳೇದಾಯ್ತು. ಇದು ಮುಗೀತು." },
   settled: { en: () => "That sounds settled, so I won't remind you again.", kn: () => "ಇದು ಮುಗಿದ ಹಾಗಿದೆ, ಇನ್ನು ನೆನಪಿಸಲ್ಲ." },
-  again: { en: (v) => `I'll remind you about ${v.person} again on ${v.when}.`, kn: (v) => `${v.person} ಬಗ್ಗೆ ${v.when}ಕ್ಕೆ ಮತ್ತೆ ನೆನಪಿಸ್ತೀನಿ.` },
+  again: { en: (v) => `I'll remind you about ${v.person} again ${v.when}.`, kn: (v) => `${v.person} ಬಗ್ಗೆ ${v.when} ಮತ್ತೆ ನೆನಪಿಸ್ತೀನಿ.` },
   last: { en: (v) => `Okay. That was my last reminder about ${v.person}.`, kn: (v) => `ಸರಿ. ${v.person} ಬಗ್ಗೆ ಇನ್ನು ನೆನಪಿಸಲ್ಲ.` },
   waiting: { en: (v) => `Okay. Tell me when you hear from ${v.person}.`, kn: (v) => `ಸರಿ. ${v.person} ಏನಾದ್ರೂ ಹೇಳಿದ್ರೆ ನನಗೆ ಹೇಳು.` },
   demoHead: { en: () => "Demo, with an invented family.", kn: () => "Demo. ಇದು ಕಲ್ಪನೆಯ ಕುಟುಂಬ." },
-  demoImagine: { en: () => "Imagine you sent this voice note last week:", kn: () => "ಹೋದ ವಾರ ನೀನು ಈ voice note ಕಳಿಸಿದ್ದೆ ಅಂದ್ಕೋ:" },
-  demoSoon: { en: () => "Today is the appointment. Your reminder arrives in about twenty seconds.", kn: () => "ಇವತ್ತೇ appointment. ಇಪ್ಪತ್ತು seconds ಒಳಗೆ reminder ಬರುತ್ತೆ." },
+  demoImagine: { en: () => "Imagine you sent this voice note this morning:", kn: () => "ಇವತ್ತು ಬೆಳಗ್ಗೆ ನೀನು ಈ voice note ಕಳಿಸಿದ್ದೆ ಅಂದ್ಕೋ:" },
+  demoSoon: { en: () => "The appointment is over by now. Your reminder arrives in about twenty seconds.", kn: () => "ಈಗ appointment ಮುಗಿದಿರುತ್ತೆ. ಇಪ್ಪತ್ತು seconds ಒಳಗೆ reminder ಬರುತ್ತೆ." },
   savedMany: { en: () => "Got it. I'll remind you:", kn: () => "ಸರಿ, ನೆನಪಿಸ್ತೀನಿ:" },
   removedOne: { en: (v) => `Okay, removed ${v.person}: ${v.title}.`, kn: (v) => `ಸರಿ, ತೆಗೆದೆ. ${v.person}: ${v.title}.` },
   heard: { en: () => "What I heard:", kn: () => "ನಾನು ಕೇಳಿಸಿಕೊಂಡಿದ್ದು:" },
   jotted: { en: () => "Noted, no reminder:", kn: () => "ಬರ್ಕೊಂಡೆ, reminder ಇಲ್ಲ:" },
+  demoEndOpen: { en: () => "That is the whole loop: you tell it once, it tells you what to ask, and it asks you how it went. Now try it with your own family: send me a voice note about someone.", kn: () => "ಇಷ್ಟೇ: ಒಂದ್ಸಲ ಹೇಳು, ನೆನಪಿಸುತ್ತೆ, ಹೇಗಾಯ್ತು ಅಂತ ಕೇಳುತ್ತೆ. ಈಗ ನಿನ್ನ ಮನೆಯವರ ಬಗ್ಗೆ ಒಂದು voice note ಕಳಿಸು." },
   demoEnd: { en: () => "That is the whole loop: tell it once, get reminded, say how it went. This bot only runs the demo. To use Kalaji with your own family, run your own copy:", kn: () => "ಇಷ್ಟೇ: ಒಂದ್ಸಲ ಹೇಳು, ನೆನಪಿಸುತ್ತೆ, ಹೇಗಾಯ್ತು ಅಂತ ಕೇಳುತ್ತೆ. ಈ bot ಬರೀ demo. ನಿನ್ನ ಮನೆಯವರಿಗೋಸ್ಕರ ಬಳಸೋಕೆ, ನಿನ್ನದೇ copy run ಮಾಡು:" },
   noted: { en: () => "Noted.", kn: () => "ಸರಿ, ನೆನಪಿಟ್ಟುಕೊಂಡೆ." },
   whoSent: { en: () => "Who sent you this?", kn: () => "ಇದನ್ನ ಯಾರು ಕಳಿಸಿದ್ದು?" },
@@ -1161,6 +1524,21 @@ function passedNote(who: string): string {
 }
 
 const REPO = "https://github.com/shivaswaroop40/kalaji";
+/** What a guest is told once, before their first note: where they are taken to be, the day's limit, and what is kept. */
+function guestWelcome(env: Env): string {
+  return [
+    "<b>ಕಾಳಜಿ · Kalaji</b>",
+    "",
+    "After a call home, send me a voice note about someone in the family, the way you speak at home. On the day I'll tell you what to ask, and later I'll ask you how it went.",
+    "",
+    "I'm taking it that you are in India. If not, tell me where: <code>/city Stockholm</code>",
+    "",
+    `This runs on one person's hackathon credits, so it is ${Number(env.GUEST_MEMO_CAP || "8")} notes a day. I keep what you tell me as text, never your audio, and /forget deletes all of it.`,
+    "",
+    "/demo shows it with an invented family. /help lists the rest.",
+  ].join("\n");
+}
+
 const DEMO_ONLY = `This bot only runs a demo for now. Send /demo to see it.\n\nTo use Kalaji with your own family, run your own copy: ${REPO}`;
 
 const HELP = [
@@ -1169,7 +1547,9 @@ const HELP = [
   "<b>“calling Amma”</b> · what to ask before a call",
   "/people · everyone I'm keeping track of",
   "/week · this week at a glance",
+  "/link Amma · put a Telegram or WhatsApp button on Amma's reminders",
   "/city · where you are",
+  "/language · the languages I know, or keep me in one",
   "/demo · try it with an invented family",
   "/forget · delete everything",
   "",
