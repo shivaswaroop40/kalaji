@@ -81,3 +81,44 @@ describe("reading a memo, given the model's answer", () => {
     expect(out.followups).toEqual(["Amma | eye checkup | 2026-12-26 | What did the doctor say?"]);
   });
 });
+
+describe("a later memo about something already saved", () => {
+  const saved = [
+    { id: 1, person: "Amma", title: "doctor appointment", date: "2026-12-28" },
+    { id: 3, person: "Amma", title: "eye checkup", date: "2026-12-30" },
+    { id: 2, person: "Akka", title: "job interview", date: "2026-12-30" },
+  ];
+  async function later(transcript: string, canned: unknown) {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ choices: [{ message: { tool_calls: [{ function: { name: "save_followups", arguments: JSON.stringify(canned) } }] } }] }), { status: 200 })) as typeof fetch;
+    try {
+      const r = await readMemo(env, transcript, Date.UTC(2026, 11, 25, 10, 0, 0), "Asia/Kolkata", ["Amma", "Akka"], saved);
+      return { replaces: r.followups.map((f) => f.replaces), cancelled: r.cancelled, kept: r.followups.length };
+    } finally {
+      globalThis.fetch = real;
+    }
+  }
+  const moved = "Amma's doctor's appointment got rescheduled to Tuesday";
+  const entry = (o: Record<string, unknown>) => F({ person: "Amma", person_own: "Amma", title: "doctor appointment", event_date: "2026-12-29", date_phrase: "Tuesday", ask: ["What did the doctor say?"], ...o });
+
+  it("replaces the entry of the same name, even when the model points at another of that person's", async () => {
+    expect((await later(moved, { followups: [entry({ replaces: 3 })], news: [], cancelled: [] })).replaces).toEqual([1]);
+  });
+  it("replaces it when the model points at nothing but the memo says it moved", async () => {
+    expect((await later(moved, { followups: [entry({ replaces: 0 })], news: [], cancelled: [] })).replaces).toEqual([1]);
+  });
+  it("never replaces another person's entry", async () => {
+    expect((await later("Appa's interview got moved to Tuesday", { followups: [entry({ person: "Appa", person_own: "Appa", title: "job interview", replaces: 2 })], news: [], cancelled: [] })).replaces).toEqual([0]);
+  });
+  it("a new matter for the same person replaces nothing, whatever the model says", async () => {
+    const out = await later("Amma has a dentist appointment on Tuesday", { followups: [entry({ title: "dentist appointment", replaces: 1 })], news: [], cancelled: [] });
+    expect(out.replaces).toEqual([0]);
+  });
+  it("cancelled wins when the model says both, and the cancelled matter is not saved again", async () => {
+    const out = await later("Akka's interview got cancelled", { followups: [F({ person: "Akka", person_own: "Akka", title: "interview", event_date: "2026-12-29", ask: ["How did it go?"], replaces: 2 })], news: [], cancelled: [2] });
+    expect(out).toEqual({ replaces: [], cancelled: [2], kept: 0 });
+  });
+  it("a number the model made up cancels nothing", async () => {
+    expect((await later("Akka's interview got cancelled", { followups: [], news: [], cancelled: [9] })).cancelled).toEqual([]);
+  });
+});

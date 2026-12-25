@@ -154,6 +154,8 @@ export interface Followup {
   ask_own?: string;
   /** "HH:MM" on the other person's clock when the matter itself happens, if the memo said. */
   event_time?: string;
+  /** The number of something already saved that this entry takes the place of ("it was moved to Tuesday"), or 0. */
+  replaces?: number;
   /** The day the speaker said they will call or want the reminder, when it is not the day of the matter itself. Used once, when the plan is made. */
   call_date?: string;
   /** Seconds from now, when the speaker asked to be reminded after a delay ("in ten minutes"). Used once, when the plan is made. */
@@ -452,7 +454,14 @@ export async function extractFollowups(env: Env, transcript: string, nowMs: numb
   return (await readMemo(env, transcript, nowMs, theirTz)).followups;
 }
 
-export async function readMemo(env: Env, transcript: string, nowMs: number, theirTz: string, known: string[] = []): Promise<{ followups: Followup[]; news: News[] }> {
+export interface Saved {
+  id: number;
+  person: string;
+  title: string;
+  date: string;
+}
+
+export async function readMemo(env: Env, transcript: string, nowMs: number, theirTz: string, known: string[] = [], saved: Saved[] = []): Promise<{ followups: Followup[]; news: News[]; cancelled: number[] }> {
   const system = [
     "You read a short voice memo someone recorded about people they care about (family, friends, colleagues) who live far away.",
     "The memo may be in any Indian language, English, or a mix. Find the things worth checking in about later, one entry per person.",
@@ -495,10 +504,17 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     "- A day belongs only to the person and matter it was said about. Never give one person's day to another person's entry.",
     "- If nothing needs a follow-up, followups is an empty list.",
     ...(known.length ? [`- People the speaker has talked about before, spelled this way: ${known.slice(0, 30).join(", ")}. If the memo means one of them, write person exactly like that.`] : []),
+    ...(saved.length
+      ? [
+          `- Already saved for the speaker, each with its number: ${saved.map((x) => `#${x.id} ${x.person}, ${x.title}${x.date ? `, ${x.date}` : ", no day"}`).join("; ")}.`,
+          "- replaces: if an entry in this memo is the SAME matter for the same person as one of those, now with a new day, time or detail (rescheduled, moved, postponed, 'it is on Tuesday now'), that number. 0 otherwise. A second, different matter for the same person replaces nothing.",
+          "- cancelled: the numbers of saved things the memo says are cancelled or will not happen at all. Something moved to another day is not cancelled. A cancelled matter gets no entry in followups. Usually empty.",
+        ]
+      : ["- replaces is 0 and cancelled is empty."]),
     `Calendar where these people live (${theirTz}):`,
     calendarLines(nowMs, theirTz),
   ].join("\n");
-  const out = await callTool<{ followups?: (Followup & { person_own?: string })[]; news?: (News & { person_own?: string })[] }>(env, system, transcript, "save_followups", "Save the follow-ups and the news found in the memo.", {
+  const out = await callTool<{ followups?: (Followup & { person_own?: string })[]; news?: (News & { person_own?: string })[]; cancelled?: unknown }>(env, system, transcript, "save_followups", "Save the follow-ups and the news found in the memo.", {
     type: "object",
     properties: {
       followups: {
@@ -523,17 +539,19 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
             call_part: { type: "string", enum: ["", "morning", "afternoon", "evening", "night"] },
             call_zone: { type: "string", enum: ["mine", "theirs"] },
             remind_in: { type: "integer" },
+            replaces: { type: "integer" },
             repeat: { type: "string", enum: ["none", "weekly", "monthly", "yearly"] },
           },
-          required: ["person", "person_own", "relation", "title", "title_own", "ask_own", "event_date", "date_phrase", "ask", "tell", "evidence", "event_time", "call_time", "call_date", "call_part", "call_zone", "remind_in", "repeat"],
+          required: ["person", "person_own", "relation", "title", "title_own", "ask_own", "event_date", "date_phrase", "ask", "tell", "evidence", "event_time", "call_time", "call_date", "call_part", "call_zone", "remind_in", "replaces", "repeat"],
         },
       },
       news: {
         type: "array",
         items: { type: "object", properties: { person: { type: "string" }, person_own: { type: "string" }, text: { type: "string" } }, required: ["person", "person_own", "text"] },
       },
+      cancelled: { type: "array", items: { type: "integer" } },
     },
-    required: ["followups", "news"],
+    required: ["followups", "news", "cancelled"],
   });
   // A name the speaker's own letters do not spell is rewritten from those letters, and a name
   // Kalaji already knows keeps the spelling it has.
@@ -601,6 +619,8 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
       call_time: callTime,
       call_date: typeof f.call_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(f.call_date.trim()) ? f.call_date.trim() : "",
       remind_in: delayOf(f.remind_in),
+      // Which saved thing, if any, is settled below, once all the entries are known.
+      replaces: Number.isInteger(Number(f.replaces)) ? Number(f.replaces) : 0,
       call_zone: f.call_zone === "theirs" ? "theirs" : "mine",
       repeat: f.repeat === "weekly" || f.repeat === "monthly" || f.repeat === "yearly" ? f.repeat : "none",
       // A second matter after a comma is cut off before the length is judged.
@@ -630,6 +650,7 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     twin.tell = [...new Set([...twin.tell, ...f.tell])].slice(0, 3);
     twin.call_time = twin.call_time || f.call_time;
     twin.call_date = twin.call_date || f.call_date;
+    twin.replaces = twin.replaces || f.replaces;
     twin.remind_in = twin.remind_in || f.remind_in;
     twin.bare = twin.bare && f.bare;
   }
@@ -644,7 +665,42 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
   // One note per person, however many times the model mentions them.
   const seen = new Set<string>();
   const once = news.filter((n) => !open.some((f) => f.person.toLowerCase() === n.person.toLowerCase()) && !seen.has(n.person.toLowerCase()) && Boolean(seen.add(n.person.toLowerCase())));
-  return { followups: open, news: once };
+  // The model sometimes marks one thing as both moved and cancelled. The memo's own words settle it:
+  // if it says cancelled, it is cancelled; otherwise it has moved.
+  const saysCancelled = /cancel|called off|ರದ್ದ|रद्द|ரத்து|రద్దు|റദ്ദ/i.test(transcript);
+  const saysMoved = /resched|postpon|prepon|moved|shifted|pushed|ಮುಂದ|आगे बढ़|தள்ளி|వాయిదా/i.test(transcript);
+  const words = (x: string) => x.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 3);
+  // What an entry takes the place of is not left to the model's number alone, which is sometimes the
+  // wrong one of two things saved for the same person. It must be that person's, and the one whose
+  // name fits best: 'doctor appointment' replaces the doctor's appointment, never the eye checkup.
+  // If nothing fits and they have several things saved, nothing is replaced: a second entry is the safer mistake.
+  for (const f of open) {
+    const theirs = saved.filter((x) => samePerson(x.person, f.person));
+    const asked = (f.replaces ?? 0) > 0;
+    const wanted = asked || (saysMoved && Boolean(f.event_date));
+    f.replaces = 0;
+    if (!wanted || theirs.length === 0) continue;
+    const mine = words(f.title);
+    // With no word in the memo that says anything moved, the model's say-so is taken only for the very
+    // same matter: a dentist appointment does not replace a doctor's appointment.
+    if (!saysMoved && !saysCancelled) {
+      const twin = theirs.filter((x) => { const w = words(x.title); return w.every((y) => mine.includes(y)) || mine.every((y) => w.includes(y)); });
+      if (twin.length === 1) f.replaces = twin[0].id;
+      continue;
+    }
+    const fit = theirs.map((x) => ({ x, n: words(x.title).filter((w) => mine.includes(w)).length })).sort((a, b) => b.n - a.n);
+    if (fit[0].n > 0 && (fit.length === 1 || fit[0].n > fit[1].n)) f.replaces = fit[0].x.id;
+    else if (theirs.length === 1) f.replaces = theirs[0].id;
+  }
+  const cancelled = [...new Set((Array.isArray(out.cancelled) ? out.cancelled : []).map(Number).filter((id) => saved.some((x) => x.id === id) && (saysCancelled || !open.some((f) => f.replaces === id))))];
+  // The cancelled matter itself is not saved again as something to follow up.
+  const gone = saved.filter((x) => cancelled.includes(x.id));
+  const still = open.filter((f) => !gone.some((x) => x.id === f.replaces || (samePerson(x.person, f.person) && words(x.title).some((w) => words(f.title).includes(w)))));
+  return { followups: still, news: once, cancelled };
+}
+
+function samePerson(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase() || sameName(a, b) || sameKin(a, b);
 }
 
 export interface Outcome {

@@ -224,7 +224,8 @@ export class ChatStore extends DurableObject<Env> {
    * every other language is translated from the English.
    */
   private own(key: keyof typeof PHRASES, v: Record<string, string> = {}, lang = this.lang): Promise<string> {
-    const phrase = PHRASES[key];
+    // A phrase with no Kannada of its own is translated like any other language.
+    const phrase: { en: (v: Record<string, string>) => string; kn?: (v: Record<string, string>) => string } = PHRASES[key];
     if (lang === "kn-IN" && phrase.kn) return Promise.resolve(phrase.kn(v));
     return this.loc(phrase.en(v), lang);
   }
@@ -677,7 +678,17 @@ export class ChatStore extends DurableObject<Env> {
     const now = Date.now();
     // The names Kalaji already has go along, so the same person keeps one spelling from memo to memo.
     const about = this.spokenOf(transcript);
-    const { followups: found, news } = await readMemo(this.env, about ? `[This is about ${about}.]\n${transcript}` : transcript, now, this.theirTz, this.knownPeople());
+    // What is already saved goes along, so "it was moved to Tuesday" changes that entry and does not add a second one.
+    const saved = this.rows<ThreadRow>("SELECT * FROM threads WHERE demo = 0 AND status = 'open' ORDER BY id DESC LIMIT 15").map((t) => ({ id: t.id, person: t.person, title: t.title, date: t.event_date ?? "" }));
+    const { followups: found, news, cancelled } = await readMemo(this.env, about ? `[This is about ${about}.]\n${transcript}` : transcript, now, this.theirTz, this.knownPeople(), saved);
+    // Something the memo says will not happen is taken off, and said so.
+    for (const id of cancelled) {
+      const gone = this.thread(id);
+      if (!gone) continue;
+      this.dropThread(id);
+      await this.say(esc(await this.own("removedOne", { person: gone.person, title: await this.titleOf(gone) })), undefined, memoMsg);
+    }
+    if (cancelled.length && found.length === 0 && news.length === 0) return void (await this.scheduleNext());
     if (found.length === 1 && news.length === 0) this.set("about", JSON.stringify({ person: found[0].person, at: now }));
 
     // Nothing new in it, and something was saved a moment ago: they are correcting that.
@@ -705,6 +716,18 @@ export class ChatStore extends DurableObject<Env> {
     // What was heard is shown only when nothing came of it; otherwise the saved lines say it all.
     // "Thatha is fine" needs no reminder, but it is kept as a note and said back before the next call.
     for (const n of news) this.sql.exec("INSERT INTO notes (thread_id, person, text, at) VALUES (0, ?, ?, ?)", n.person, n.text, now);
+    // An entry that takes the place of an earlier one: the earlier one goes, with its reminders.
+    let moved = "";
+    for (const f of kept) {
+      const old = f.replaces ? this.thread(f.replaces) : null;
+      if (!old) continue;
+      if (kept.length === 1 && old.event_date && old.event_date !== f.event_date) moved = `${esc(await this.own("movedFrom", { when: this.when(old.event_date, "label", this.lang, this.theirTz) }))}\n`;
+      this.dropThread(old.id);
+    }
+    if (moved && kept.length === 1 && news.length === 0) {
+      await this.keep(kept[0], memoMsg, moved);
+      return void (await this.scheduleNext());
+    }
     await this.keepAll(kept, news, memoMsg);
     await this.scheduleNext();
   }
@@ -1575,6 +1598,7 @@ const PHRASES = {
   demoImagine: { en: () => "Imagine you sent this voice note this morning:", kn: () => "ಇವತ್ತು ಬೆಳಗ್ಗೆ ನೀನು ಈ voice note ಕಳಿಸಿದ್ದೆ ಅಂದ್ಕೋ:" },
   demoSoon: { en: () => "The appointment is over by now. Your reminder arrives in about twenty seconds.", kn: () => "ಈಗ appointment ಮುಗಿದಿರುತ್ತೆ. ಇಪ್ಪತ್ತು seconds ಒಳಗೆ reminder ಬರುತ್ತೆ." },
   savedMany: { en: () => "Got it. I'll remind you:", kn: () => "ಸರಿ, ನೆನಪಿಸ್ತೀನಿ:" },
+  movedFrom: { en: (v) => `This was down for ${v.when}. Changed.` },
   removedOne: { en: (v) => `Okay, removed ${v.person}: ${v.title}.`, kn: (v) => `ಸರಿ, ತೆಗೆದೆ. ${v.person}: ${v.title}.` },
   heard: { en: () => "What I heard:", kn: () => "ನಾನು ಕೇಳಿಸಿಕೊಂಡಿದ್ದು:" },
   jotted: { en: () => "Noted, no reminder:", kn: () => "ಬರ್ಕೊಂಡೆ, reminder ಇಲ್ಲ:" },

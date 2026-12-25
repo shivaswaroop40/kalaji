@@ -81,3 +81,23 @@ it("T5 mom and Amma are one person, and a question gets an answer", async () => 
   expect(out.split("dentist appointment. I'll remind you").length - 1).toBe(1);
   expect(out).toMatch(/where's the call button\s+\*\*Kalaji:\*\*[^\n]*(link|button)/i);
 });
+
+it("T6 a later note moves or cancels what was saved", async () => {
+  const s = new Stage("T6 moved and cancelled", START);
+  await s.claim();
+  await s.user("Amma has a doctor's appointment on Monday");
+  await s.user("Akka has a job interview on Wednesday");
+  await s.user("Amma also has an eye checkup on Wednesday");
+  await s.user("Amma's doctor's appointment got rescheduled to Tuesday");
+  await s.user("/people");
+  await s.user("Akka's interview got cancelled");
+  await s.user("/people");
+  const out = s.finish();
+  console.log(out);
+  const end = out.slice(out.lastIndexOf("/people"));
+  // The appointment is there once, on Tuesday; the eye checkup is untouched; the interview is gone.
+  expect(end).toMatch(/doctor's appointment[\s\S]*Tue/);
+  expect(end).not.toMatch(/Mon 28|Monday/);
+  expect(end).toMatch(/eye checkup/i);
+  expect(end).not.toMatch(/interview\s*\n⏰/i);
+});
