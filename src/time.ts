@@ -194,10 +194,42 @@ export interface PlanInput {
   zones: Zones;
   /** The moment the matter itself happens, when the memo gave a time of day. */
   eventAt?: number | null;
+  /** The moment the speaker asked to be reminded at ("in ten minutes"). It comes first, whatever the day. */
+  remindAt?: number | null;
+}
+
+/** A moment the speaker named is kept even when it is seconds away. */
+const A_MOMENT = 10_000;
+
+/**
+ * "At 3:37", said at 15:36, means 15:37 today: how many seconds until a clock time next comes round.
+ * A bare hour up to eleven is tried in the afternoon too, unless they said morning.
+ */
+export function secondsUntil(h: number, mi: number, now: number, tz: string, morning = false): number {
+  const p = localParts(now, tz);
+  const today = ymd(p);
+  const hours = h >= 1 && h <= 11 && !morning ? [h, h + 12] : [h];
+  const moments = [today, addDays(today, 1)].flatMap((day) => {
+    const d = parseYmd(day)!;
+    return hours.map((hh) => zonedToUtc(d.y, d.m, d.d, hh, mi, tz));
+  });
+  // The minute now showing on the clock still counts as now.
+  const next = Math.min(...moments.filter((t) => t > now - 60_000));
+  return Math.max(Math.round(A_MOMENT / 1000), Math.round((next - now) / 1000));
 }
 
 /** Turn one event into the moments worth a check-in. Pure, so it is easy to test. */
 export function planCheckins(input: PlanInput): PlannedCheckin[] {
+  const plan = planByDay(input);
+  if (!input.remindAt) return plan;
+  // What they asked for comes first. A check-in the plan had for the same hour, or for "the next call",
+  // would say the same thing twice, so the asked one stands in for it.
+  const at = Math.max(input.remindAt, input.now + A_MOMENT);
+  const stoodIn = plan.find((c) => c.label === "next call" || c.dueAt < at + 3600_000);
+  return [{ dueAt: at, label: stoodIn?.label ?? "next call" }, ...plan.filter((c) => c !== stoodIn && c.dueAt >= at + 3600_000)];
+}
+
+function planByDay(input: PlanInput): PlannedCheckin[] {
   const { now, eventDate, relation, once, callPlanAt, zones } = input;
   const eventAt = input.eventAt ?? null;
   let missedTheDay = false;
@@ -215,7 +247,8 @@ export function planCheckins(input: PlanInput): PlannedCheckin[] {
   };
 
   if (!eventDate) {
-    const at = callPlanAt && callPlanAt > soonest ? callPlanAt : nextFreeSlot(addDays(homeToday, 1));
+    // A time they named themselves is kept even if it is a minute away.
+    const at = callPlanAt && callPlanAt > now ? Math.max(callPlanAt, now + A_MOMENT) : nextFreeSlot(addDays(homeToday, 1));
     return [{ dueAt: at, label: "next call" }];
   }
 
@@ -230,7 +263,9 @@ export function planCheckins(input: PlanInput): PlannedCheckin[] {
     const date = addDays(eventDate, offset);
     let at = slotFor(date, zones);
     if (offset === 0 && callPlanAt && Math.abs(callPlanAt - at) < 18 * 3600_000) at = callPlanAt;
-    if (at <= soonest) {
+    // A time they named themselves, a minute away or just gone, is kept: "remind me at 3:37" said at 3:36.
+    if (at === callPlanAt && at > now - 5 * 60_000 && at <= soonest) at = now + A_MOMENT;
+    else if (at <= soonest) {
       // The slot for that day has passed. Keep it only if there is still daytime left for them today.
       if (date < homeToday) continue;
       at = now + 30 * 60_000;

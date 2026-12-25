@@ -112,7 +112,7 @@ Open `https://t.me/<your_bot>?start=<SETUP_CODE>`. The first chat to do this own
 
 `npm test` runs the tests. `npm run check` type-checks.
 
-`npm run rehearse` plays twenty-three scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
+`npm run rehearse` plays twenty-eight scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
 
 Settings are in `wrangler.toml`: your time zone and theirs, the voice and its pace, the daily limits.
 

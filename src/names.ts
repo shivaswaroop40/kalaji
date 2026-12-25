@@ -317,3 +317,15 @@ export function sameName(a: string, b: string): boolean {
   const x = nameKey(a);
   return x.length >= 2 && x === nameKey(b);
 }
+
+/** One relative under the words different homes use. Only close family, where a word can mean one person. */
+const KIN_GROUPS = [
+  ["mom", "mum", "mummy", "mommy", "mother", "mamma", "mama", "amma", "ammi", "maa", "ma", "aai", "thayi"],
+  ["dad", "daddy", "father", "papa", "pappa", "appa", "nanna", "baba", "abba", "tande", "pitaji"],
+];
+
+/** "Mom" and "Amma" are the same person; "my mom" too. Grandparents are left out: a family has two of each. */
+export function sameKin(a: string, b: string): boolean {
+  const word = (x: string) => x.trim().toLowerCase().replace(/^(my|our)\s+/, "");
+  return KIN_GROUPS.some((g) => g.includes(word(a)) && g.includes(word(b)));
+}

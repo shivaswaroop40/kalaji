@@ -6,9 +6,9 @@
 //   bulbul         text-to-speech   speaks the nudge
 
 import type { Env } from "./env";
-import { KANNADA_ENDINGS, sameName, settleName } from "./names";
+import { KANNADA_ENDINGS, sameKin, sameName, settleName } from "./names";
 import { splitOgg, isOgg } from "./ogg";
-import { calendarLines, settleDate } from "./time";
+import { calendarLines, localParts, parseYmd, secondsUntil, settleDate, zonedToUtc } from "./time";
 
 const BASE = "https://api.sarvam.ai";
 
@@ -154,6 +154,10 @@ export interface Followup {
   ask_own?: string;
   /** "HH:MM" on the other person's clock when the matter itself happens, if the memo said. */
   event_time?: string;
+  /** The day the speaker said they will call or want the reminder, when it is not the day of the matter itself. Used once, when the plan is made. */
+  call_date?: string;
+  /** Seconds from now, when the speaker asked to be reminded after a delay ("in ten minutes"). Used once, when the plan is made. */
+  remind_in?: number;
 }
 
 interface ChatResponse {
@@ -474,7 +478,10 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     "- tell: things the speaker said they want to tell or do for that person. Often empty.",
     "- evidence: the exact words from the memo this entry rests on, copied verbatim.",
     "- event_time: the time of day the matter itself happens, if the memo gives one, as 24-hour HH:MM on that person's clock. 'ten in the morning' is 10:00. A part of the day counts: morning, ಬೆಳಗ್ಗೆ, सुबह is 09:00; afternoon, ಮಧ್ಯಾಹ್ನ, दोपहर is 14:00; evening, ಸಂಜೆ, शाम is 18:00; night, ರಾತ್ರಿ, रात is 20:00. Empty string if the memo gives none.",
-    "- call_time: ONLY if the speaker says at what time they themselves want to call or check in (for example 'I will call around 2 my time'), that time as 24-hour HH:MM, reading a bare hour as daytime (2 means 14:00). The time of an appointment or event is never call_time. Empty string otherwise.",
+    "- call_time: ONLY if the speaker says at what time they themselves want to call, check in or be reminded (for example 'I will call around 2 my time', 'remind me at 3:37'), that time as 24-hour HH:MM, reading a bare hour as daytime (2 means 14:00). The time of an appointment or event is never call_time. Empty string otherwise.",
+    "- call_part: the part of the day the speaker gives for their own call or for the reminder, when they give no clock time for it ('I will call her in the evening', 'remind me on Sunday night', 'remind me tomorrow morning', ಸಂಜೆ call ಮಾಡ್ತೀನಿ, ನಾಳೆ ಬೆಳಗ್ಗೆ ನೆನಪಿಸು, शाम को call करूँगा): 'morning', 'afternoon', 'evening' or 'night'. Empty string otherwise. The part of the day of the appointment or event itself belongs in event_time, never here.",
+    "- call_date: ONLY if the speaker names the day they will call or want the reminder ('remind me tomorrow evening', 'I will call on Saturday'), that date as YYYY-MM-DD from the calendar below. Empty string otherwise. The day of the appointment or event itself is event_date, never this.",
+    "- remind_in: ONLY if the speaker asks to be reminded after a delay ('remind me in ten minutes', 'in 10 seconds', 'after an hour', ಒಂದು ಗಂಟೆ ಆದ್ಮೇಲೆ ನೆನಪಿಸು), that delay in seconds: ten minutes is 600. 0 otherwise. A clock time ('remind me at 3:37') is call_time, not this.",
     "- call_zone: 'mine' if that time is on the speaker's own clock, which is the default, or 'theirs' if it is on the other person's clock.",
     "- The person is whoever the matter is about. If the speaker talked to Amma about Amma's own doctor visit, the person is Amma.",
     "- repeat: 'yearly' for a birthday or anniversary; 'monthly' or 'weekly' only if the speaker says it happens every month or every week. 'Next month' or 'next week' is a single date, so repeat is 'none'. Otherwise 'none'.",
@@ -512,10 +519,13 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
             evidence: { type: "string" },
             event_time: { type: "string" },
             call_time: { type: "string" },
+            call_date: { type: "string" },
+            call_part: { type: "string", enum: ["", "morning", "afternoon", "evening", "night"] },
             call_zone: { type: "string", enum: ["mine", "theirs"] },
+            remind_in: { type: "integer" },
             repeat: { type: "string", enum: ["none", "weekly", "monthly", "yearly"] },
           },
-          required: ["person", "person_own", "relation", "title", "title_own", "ask_own", "event_date", "date_phrase", "ask", "tell", "evidence", "event_time", "call_time", "call_zone", "repeat"],
+          required: ["person", "person_own", "relation", "title", "title_own", "ask_own", "event_date", "date_phrase", "ask", "tell", "evidence", "event_time", "call_time", "call_date", "call_part", "call_zone", "remind_in", "repeat"],
         },
       },
       news: {
@@ -529,7 +539,11 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
   // Kalaji already knows keeps the spelling it has.
   const nameOf = (e: { person: string; person_own?: string }): string => {
     const settled = tidyName(settleName(e.person, typeof e.person_own === "string" ? e.person_own : "", transcript)).slice(0, 40);
-    return known.find((k) => k.toLowerCase() === settled.toLowerCase() || sameName(k, settled)) ?? settled;
+    const same = known.find((k) => k.toLowerCase() === settled.toLowerCase() || sameName(k, settled));
+    if (same) return same;
+    // "Mom", when the only mother Kalaji has heard of is Amma, is Amma.
+    const kin = known.filter((k) => sameKin(k, settled));
+    return kin.length === 1 ? kin[0] : settled;
   };
   const rawNews = (Array.isArray(out.news) ? out.news : []).filter((n) => n && typeof n.person === "string" && n.person.trim() && typeof n.text === "string" && n.text.trim() && grounded(n.text, transcript) && named(n, transcript));
   const news = rawNews.slice(0, 6).map((n) => ({ person: nameOf(n), text: n.text.trim().slice(0, 120) }));
@@ -570,7 +584,9 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     const dated = asks.length === 0 || whoseDay === "mine" || (whoseDay === "guessed" && !dayAlsoClaimed(f));
     const tell = (Array.isArray(f.tell) ? f.tell : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 3);
     const eventDate = dated ? settleDate(typeof f.event_date === "string" ? f.event_date.trim() : "", typeof f.date_phrase === "string" ? f.date_phrase : "", nowMs, theirTz) : "";
-    const callTime = typeof f.call_time === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(f.call_time.trim()) ? f.call_time.trim() : "";
+    // A clock time they gave for their own call, or else the part of the day they gave for it.
+    const part = { morning: "09:00", afternoon: "14:00", evening: "18:00", night: "20:30" }[String((f as { call_part?: unknown }).call_part)] ?? "";
+    const callTime = typeof f.call_time === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(f.call_time.trim()) ? f.call_time.trim() : part;
     const eventTime = typeof f.event_time === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(f.event_time.trim()) ? f.event_time.trim() : "";
     return {
       person: nameOf(f),
@@ -583,6 +599,8 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
       tell,
       evidence: typeof f.evidence === "string" ? f.evidence.trim().slice(0, 300) : "",
       call_time: callTime,
+      call_date: typeof f.call_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(f.call_date.trim()) ? f.call_date.trim() : "",
+      remind_in: delayOf(f.remind_in),
       call_zone: f.call_zone === "theirs" ? "theirs" : "mine",
       repeat: f.repeat === "weekly" || f.repeat === "monthly" || f.repeat === "yearly" ? f.repeat : "none",
       // A second matter after a comma is cut off before the length is judged.
@@ -611,6 +629,8 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     if (day) Object.assign(twin, { title: f.title, title_own: f.title_own });
     twin.tell = [...new Set([...twin.tell, ...f.tell])].slice(0, 3);
     twin.call_time = twin.call_time || f.call_time;
+    twin.call_date = twin.call_date || f.call_date;
+    twin.remind_in = twin.remind_in || f.remind_in;
     twin.bare = twin.bare && f.bare;
   }
   followups.length = 0;
@@ -710,20 +730,26 @@ export async function toLanguage(env: Env, english: string, lang: string): Promi
 export type Tone = "" | "informal" | "formal";
 
 /** Apply what the person said after tapping Change: a new date, a different question, how to address people. */
-export async function reviseFollowup(env: Env, f: Followup, correction: string, nowMs: number, theirTz: string): Promise<{ followup: Followup; tone: Tone; isCorrection: boolean }> {
+export async function reviseFollowup(env: Env, f: Followup, correction: string, nowMs: number, theirTz: string, homeTz = theirTz, plannedAt: number | null = null): Promise<{ followup: Followup; tone: Tone; isCorrection: boolean; changed: boolean }> {
+  const here = localParts(nowMs, homeTz);
   const system = [
     "An assistant drafted the reminder below and the person asked for a change. Apply their correction and return the whole entry.",
-    "- is_correction: true only if what they said changes this entry or how they want to be spoken to: a different day, name, question or wording. False if it is a remark about some other person or matter, small talk, or news that needs no reminder (for example 'Thatha is fine'). When false, return the entry unchanged.",
+    "- is_correction: true only if what they said changes this entry or how they want to be spoken to: a different day, a different time for the reminder, name, question or wording. False if it is a remark about some other person or matter, small talk, or news that needs no reminder (for example 'Thatha is fine'). When false, return the entry unchanged.",
     "- Change only what they ask. Keep every other field exactly as it is.",
     "- If they dislike a question or ask for something else, put a different short, warm English question about the same matter in its place, so the number of questions stays the same. Never invent facts.",
     "- A request about how to address people changes tone only: leave the questions as they are.",
     "- If they give the person's name, use it, in Latin letters.",
     "- If they move the day, set event_date from the calendar below.",
+    "- remind_time: ONLY if they ask to be reminded at a clock time ('at 3:37', 'remind me at six'), that time as 24-hour HH:MM on their own clock. A part of the day counts ('in the evening', 'tomorrow morning', ಸಂಜೆ): morning 09:00, afternoon 14:00, evening 18:00, night 20:30. Empty string otherwise.",
+    "- remind_date: ONLY if they name the day for the reminder ('tomorrow evening', 'on Saturday'), that date as YYYY-MM-DD from the calendar below. Empty string otherwise.",
+    "- remind_in: ONLY if they ask to be reminded after a delay ('in ten minutes', 'in 10 seconds', 'after an hour'), that delay in seconds. Otherwise 0.",
+    "- If they say the reminder comes too late or ask why it waits ('it is 3:35, why would you wait till 4:05?'), they want it now: remind_in is 60 and remind_time is empty. The time they are complaining about is never remind_time.",
+    `It is now ${String(here.h).padStart(2, "0")}:${String(here.mi).padStart(2, "0")} on their own clock.`,
     "- tone: 'informal' if they ask to be addressed, or to address the other person, with the informal singular (ನೀನು, तुम, तू, நீ, నువ్వు) instead of the respectful form; 'formal' if they ask for the respectful form; otherwise an empty string.",
     `Calendar where the person lives (${theirTz}):`,
     calendarLines(nowMs, theirTz),
   ].join("\n");
-  const out = await callTool<{ is_correction?: boolean; person?: string; title?: string; event_date?: string; ask?: string[]; tell?: string[]; tone?: string }>(
+  const out = await callTool<{ is_correction?: boolean; person?: string; title?: string; event_date?: string; ask?: string[]; tell?: string[]; tone?: string; remind_time?: string; remind_date?: string; remind_in?: unknown }>(
     env,
     system,
     `The entry: ${JSON.stringify({ person: f.person, title: f.title, event_date: f.event_date, ask: f.ask, tell: f.tell })}\nTheir correction: ${correction}`,
@@ -739,14 +765,26 @@ export async function reviseFollowup(env: Env, f: Followup, correction: string, 
         ask: { type: "array", items: { type: "string" } },
         tell: { type: "array", items: { type: "string" } },
         tone: { type: "string", enum: ["", "informal", "formal"] },
+        remind_time: { type: "string" },
+        remind_date: { type: "string" },
+        remind_in: { type: "integer" },
       },
-      required: ["is_correction", "person", "title", "event_date", "ask", "tell", "tone"],
+      required: ["is_correction", "person", "title", "event_date", "ask", "tell", "tone", "remind_time", "remind_date", "remind_in"],
     },
   );
   const strings = (v: unknown, fallback: string[]) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && Boolean(x.trim())).slice(0, 2) : fallback);
-  return {
-    followup: {
+  const clock = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(typeof out.remind_time === "string" ? out.remind_time.trim() : "");
+  // A day named for the reminder, with its time or at ten if none was given; a time alone is the next time it comes round.
+  // "In the evening", said of a reminder already set for Saturday, means Saturday evening.
+  const planned = plannedAt ? localParts(plannedAt, homeTz) : null;
+  const later = planned && clock && `${planned.y}-${planned.m}-${planned.d}` !== `${here.y}-${here.m}-${here.d}` ? planned : null;
+  const day = parseYmd(typeof out.remind_date === "string" ? out.remind_date.trim() : "") ?? later;
+  const onDay = day ? Math.round((zonedToUtc(day.y, day.m, day.d, clock ? Number(clock[1]) : 10, clock ? Number(clock[2]) : 0, homeTz) - nowMs) / 1000) : 0;
+  const remindIn = delayOf(out.remind_in) || (onDay > 0 ? onDay : clock ? secondsUntil(Number(clock[1]), Number(clock[2]), nowMs, homeTz, /\b(a\.?m\.?|morning)\b/i.test(correction)) : 0);
+  const tone: Tone = out.tone === "informal" || out.tone === "formal" ? out.tone : "";
+  const followup: Followup = {
       ...f,
+      remind_in: remindIn,
       person: typeof out.person === "string" && out.person.trim() ? out.person.trim().slice(0, 40) : f.person,
       title: typeof out.title === "string" && out.title.trim() ? out.title.trim().slice(0, 80) : f.title,
       title_own: typeof out.title === "string" && out.title.trim() && out.title.trim() !== f.title ? "" : f.title_own,
@@ -754,10 +792,15 @@ export async function reviseFollowup(env: Env, f: Followup, correction: string, 
       ask: strings(out.ask, f.ask),
       ask_own: JSON.stringify(strings(out.ask, f.ask)) === JSON.stringify(f.ask) ? f.ask_own : "",
       tell: strings(out.tell, f.tell),
-    },
-    tone: out.tone === "informal" || out.tone === "formal" ? out.tone : "",
-    isCorrection: out.is_correction !== false,
   };
+  const matter = (x: Followup) => JSON.stringify([x.person, x.title, x.event_date, x.ask, x.tell]);
+  return { followup, tone, isCorrection: out.is_correction !== false, changed: remindIn > 0 || tone !== "" || matter(followup) !== matter(f) };
+}
+
+/** A delay in seconds as the model gave it: a whole number, at least a moment and at most a week. */
+function delayOf(v: unknown): number {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 7 * 24 * 3600) : 0;
 }
 
 /** Put a translated sentence into the informal singular (ನೀನು, तुम, நீ), changing nothing else. */
@@ -789,7 +832,7 @@ export async function aboutToCall(env: Env, said: string): Promise<string | null
   try {
     const out = await callTool<{ calling_now?: boolean; person?: string }>(
       env,
-      "Someone sent a short message to an assistant that keeps track of people they care about. Decide whether they are saying that they are about to call, visit or talk to a person right now and want to be reminded what to ask. A message that reports news or mentions a future event is NOT that. person: the name or kinship word in Latin letters with no case ending (ಅಮ್ಮನಿಗೆ becomes Amma), or empty.",
+      "Someone sent a short message to an assistant that keeps track of people they care about. Decide whether they are saying that they are about to call, visit or talk to a person right now and want to be reminded what to ask. A message that reports news, mentions a future event, or asks for a reminder to be added, set or changed ('add a reminder to call Amma', 'remind me to ask her') is NOT that. person: the one they name, never a name taken from these instructions: the name or kinship word in Latin letters with no case ending (ಅಮ್ಮನಿಗೆ becomes Amma), or empty.",
       said,
       "route",
       "Say whether the speaker is about to call someone.",
@@ -799,6 +842,25 @@ export async function aboutToCall(env: Env, said: string): Promise<string | null
   } catch {
     return null;
   }
+}
+
+/** A question about Kalaji itself, answered from the facts given and nothing else. Null if the facts do not cover it. */
+export async function answerQuestion(env: Env, question: string, facts: string): Promise<string | null> {
+  const out = await callTool<{ known?: boolean; answer?: string }>(
+    env,
+    [
+      "You are Kalaji, a Telegram bot that tells people what to ask their family after a call home, and asks them later how it went.",
+      "Someone typed the message below. If it is a question about how to use you, answer it in one or two short, plain sentences, using only the facts below. Write commands exactly as the facts do. Promise nothing the facts do not say.",
+      "If it is not a question about you, or the facts do not answer it, known is false and answer is empty.",
+      "Facts:",
+      facts,
+    ].join("\n"),
+    question,
+    "answer",
+    "Answer the question, or say it is not covered.",
+    { type: "object", properties: { known: { type: "boolean" }, answer: { type: "string" } }, required: ["known", "answer"] },
+  );
+  return out.known && typeof out.answer === "string" && out.answer.trim() ? out.answer.trim().slice(0, 400) : null;
 }
 
 /** "Tomorrow evening", "ನಾಳೆ ಬೆಳಗ್ಗೆ", "in two hours": the local date and time meant, or null if the reply is not about postponing. */
