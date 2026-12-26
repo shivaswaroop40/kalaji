@@ -68,11 +68,9 @@ h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;ba
 .means{font-weight:600;font-stretch:108%;font-size:clamp(17px,1.7vw,21px);line-height:1.2;color:var(--soft);margin-top:-2px;padding-bottom:10px}
 
 /* hero: what it is on the left, the proof on the right */
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .hero > div{padding:30px 32px 36px}
-.hero .pitch{grid-area:1/1}
-.hero .built{grid-area:2/1;align-self:end;border-top:1px solid var(--line);padding-top:24px;padding-bottom:28px}
-.hero #demo{grid-area:1/2/3/3;border-left:1px solid var(--line);background:var(--paper)}
+.hero #demo{border-left:1px solid var(--line);background:var(--paper)}
 .gloss{font-weight:700;font-stretch:108%;font-size:clamp(23px,2.5vw,31px);line-height:1.18;color:var(--red-deep)}
 .sub{margin:10px 0 0;color:var(--soft);font-size:16.5px;line-height:1.4;max-width:30em}
 .sub q{color:var(--ink);quotes:"“" "”"}
@@ -96,7 +94,8 @@ h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;ba
 .kept .beat.r::before{background:var(--red)}
 .kept .day{align-self:flex-start;margin:0}
 .kept .m{padding:5px 12px;font-size:15.5px;max-width:100%}
-.built .why{margin:8px 0 14px;font-size:16.5px;max-width:30em}
+.built{padding:26px 32px 30px}
+.built .why{margin:8px 0 16px;font-size:16.5px;max-width:none}
 .kept .duo{display:flex;flex-wrap:wrap;gap:5px 6px}
 .kept .m small{font-size:12.5px;line-height:1.3;margin-top:1px}
 .kept .m .bars{display:inline-flex;flex:none;gap:2.5px;height:16px;vertical-align:-3px;margin-right:7px}
@@ -158,13 +157,25 @@ h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;ba
 .versus svg text.no{opacity:.6}
 .versus svg text{font-family:var(--mono);font-size:13px;fill:var(--red-deep)}
 
+/* beyond the appointment: four short exchanges */
+.more{display:grid;grid-template-columns:1fr 1fr}
+.more > div{padding:28px 32px 30px}
+.more > div:nth-child(even){border-left:1px solid var(--line)}
+.more > div:nth-child(n+3){border-top:1px solid var(--line)}
+.more h3{font-size:21px;line-height:1.2;margin:8px 0 16px}
+.talk{display:flex;flex-direction:column;gap:8px;max-width:400px}
+.talk .day{align-self:flex-start;margin:4px 0 0}
+.talk .m b{color:var(--red-deep)}
+
 /* ruled rows */
 .row{display:grid;grid-template-columns:25% minmax(0,1fr)}
 .row > *{padding:22px 32px}
 .row > :last-child{border-left:1px solid var(--line)}
 .row p{color:var(--soft);font-size:16.5px;max-width:46em}
-.jobs{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
-.jobs li{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;font-size:15.5px;line-height:1.35;color:var(--soft)}
+.row p + p{margin-top:9px}
+.row p b{color:var(--ink);font-weight:600}
+.jobs{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-template-rows:repeat(4,auto);grid-template-columns:1fr 1fr;column-gap:64px}
+.jobs li{display:grid;grid-template-columns:128px minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:15.5px;line-height:1.35;color:var(--soft)}
 .jobs code{font-family:var(--mono);font-size:13px;color:var(--red-deep);padding-top:2px}
 
 .end{display:grid;grid-template-columns:minmax(0,1fr) 25%;align-items:center}
@@ -177,6 +188,11 @@ h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;ba
 .flag{height:16px;background:linear-gradient(to bottom,var(--yellow) 50%,var(--red) 50%)}
 footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:var(--mono);font-size:12px;color:var(--soft);text-transform:uppercase;letter-spacing:.04em}
 
+@media (min-width:861px){
+  .hero .pitch{display:flex;flex-direction:column}
+  .hero .pitch > *{flex:none}
+  .hero .pitch .kept{flex:1 0 auto;grid-auto-rows:1fr;width:100%}
+}
 @media (max-width:860px){
   body{padding:10px}
   .bar > *{padding:11px 18px}
@@ -184,14 +200,17 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   .bar .name small span{display:none}
   @media (max-width:380px){.bar .name small{display:none}}
   .ask-row{padding:16px 18px 6px}
-  .hero,.versus,.row,.end{grid-template-columns:1fr}
-  .hero > div,.versus > div,.row > *,.end > div{padding:24px 18px}
+  .hero,.versus,.row,.end,.more{grid-template-columns:1fr}
+  .hero > div,.versus > div,.row > *,.end > div,.more > div,.built{padding:24px 18px}
+  .more > div:nth-child(even){border-left:0}
+  .more > div + div{border-top:1px solid var(--line)}
+  .jobs{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:1fr}
   .versus > .zone{padding:14px 18px}
   .versus h3{min-height:0}
   .sheet{display:flex;flex-direction:column}
   .hero{display:contents}
   .hero > div{border-bottom:1px solid var(--line)}
-  .versus{order:1}.hero #demo{order:2}.hero .built{order:3;border-top:0}.row{order:4}.end{order:5}.flag{order:6}
+  .versus{order:1}.hero #demo{order:2}.more{order:3}.built{order:4}.row{order:5}.end{order:6}.flag{order:7}
   .hero #demo{border-left:0}
   .versus > div + div,.row > :last-child{border-left:0;border-top:1px solid var(--line)}
   .row > :first-child{padding-bottom:0}
@@ -200,7 +219,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   .pill{width:100%}
   .watch{display:block;text-align:center}
   .micro{text-align:center}
-  .jobs li{grid-template-columns:1fr;gap:0}
+  .jobs li{grid-template-columns:118px minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:reduce){
   h1.ask .caret{animation:none;display:none}
@@ -332,21 +351,6 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       <button type="button" class="again" id="again">Play again</button>
       <audio id="briefing" src="briefing.mp3" preload="none"></audio>
     </div>
-
-    <div class="built" id="sarvam">
-      <span class="mono">Built on Sarvam</span>
-      <p class="why">A sentence at home is half Kannada, half English. Sarvam's models take it as it is spoken.</p>
-      <ul class="jobs">
-      <li><code>saaras:v4</code><span>Transcribes 22 Indian languages, with English mixed into the same sentence.</span></li>
-      <li><code>sarvam-105b</code><span>Pulls out who it is about, what is happening and when.</span></li>
-      <li><code>sarvam-prism</code><span>Scores whether it needs a follow-up: “Thatha is fine” is only noted, and his new garden gets one question a week later.</span></li>
-      <li><code>mayura:v1</code><span>Writes the question in the language you spoke.</span></li>
-      <li><code>bulbul:v3</code><span>Speaks the briefing, in eleven languages.</span></li>
-      <li><code>Dictate</code><span>Writes out a long voice note in one piece.</span></li>
-      <li><code>Token Factory</code><span>An open model steps in when Sarvam 105B does not answer.</span></li>
-      <li><code>Managed Agents</code><span>On Sunday, a Sarvam-hosted agent picks the one thing to ask about first. It is never given a name.</span></li>
-      </ul>
-    </div>
   </header>
 
   <section class="versus">
@@ -371,14 +375,73 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
     <p class="zone"><b>Another city or another country.</b> Kalaji picks an hour when you are both awake.</p>
   </section>
 
+  <section class="more" id="more" aria-label="Four more things Kalaji does, with an invented family">
+    <div>
+      <span class="mono">Good news</span>
+      <h3>A new garden gets a question too.</h3>
+      <div class="talk">
+        <div class="m me">Thatha has started a vegetable garden on the terrace.</div>
+        <div class="day">A week later · Kalaji</div>
+        <div class="m bot">Thatha, how is the garden coming along?</div>
+      </div>
+    </div>
+    <div>
+      <span class="mono">Who told you</span>
+      <h3>It keeps who told you out of the question.</h3>
+      <div class="talk">
+        <div class="m me">Akka said Appa skipped his heart check-up.</div>
+        <div class="day">The next morning · Kalaji</div>
+        <div class="m bot">Appa, did you book a new one?</div>
+      </div>
+    </div>
+    <div>
+      <span class="mono">After the answer</span>
+      <h3>One more question, then it stops.</h3>
+      <div class="talk">
+        <div class="m bot">How did it go with Ajji?</div>
+        <div class="m me">The doctor changed her tablets.</div>
+        <div class="day">A week later · Kalaji</div>
+        <div class="m bot">Ajji, how are the new tablets suiting you?</div>
+      </div>
+    </div>
+    <div>
+      <span class="mono">On Sunday</span>
+      <h3>The one thing to ask about first.</h3>
+      <div class="talk">
+        <div class="m bot"><b>If you ask about one thing this week:</b><br>Appa · heart scan</div>
+        <div class="m bot"><b>It has been a while</b><br>Chikkamma: knee operation recovery · All good.</div>
+        <a class="watch" href="/demo?lang=en">Watch all four</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="built" id="sarvam">
+    <span class="mono">Built on Sarvam</span>
+    <p class="why">A sentence at home is half Kannada, half English. Sarvam's models take it as it is spoken.</p>
+    <ul class="jobs">
+      <li><code>saaras:v4</code><span>Hears 22 Indian languages, English mixed in.</span></li>
+      <li><code>sarvam-105b</code><span>Works out who, what and when.</span></li>
+      <li><code>sarvam-prism</code><span>Decides whether it needs a follow-up.</span></li>
+      <li><code>mayura:v1</code><span>Writes the question the way you speak.</span></li>
+      <li><code>bulbul:v3</code><span>Speaks the reminder, in eleven languages.</span></li>
+      <li><code>Dictate</code><span>Writes out a long voice note whole.</span></li>
+      <li><code>Token Factory</code><span>Steps in when Sarvam 105B does not answer.</span></li>
+      <li><code>Managed Agents</code><span>Picks the one thing to ask first on Sunday.</span></li>
+    </ul>
+  </section>
+
   <section class="row">
     <span class="mono">Why I built it</span>
-    <p>I live in Stockholm. My family is in India, and we speak Kannada with English mixed in. I built Kalaji for the minute after I hang up: I tell it what is coming up at home, and it makes sure I ask about it. It is never on the call, and it never hears or records one.</p>
+    <p>I live in Stockholm and my family is in India. I built Kalaji for the minute after I hang up: I tell it what is coming up at home, and it makes sure I ask.</p>
   </section>
 
   <section class="row">
     <span class="mono">Privacy</span>
-    <p>Kalaji does not make, join or record calls. It only gets what you send it in the chat. It keeps that as text: a name, what is happening, the day, and what you said afterwards. The audio of a voice note is dropped once it has been turned into text. <code>/forget</code> deletes all of it, and Kalaji never messages anyone but you. Your words are processed by Sarvam, an Indian AI company, and kept on Cloudflare. They are not end-to-end encrypted the way WhatsApp is. It runs on one person's hackathon credits, so there is a limit of a few notes a day. To run a copy of your own, <a href="https://github.com/shivaswaroop40/kalaji">the code is on GitHub</a>.</p>
+    <div>
+      <p><b>No calls.</b> Kalaji does not make, join or record them. It only gets what you send it in the chat.</p>
+      <p><b>Text, never audio.</b> <code>/forget</code> deletes all of it, and Kalaji messages nobody but you.</p>
+      <p><b>Not end-to-end encrypted.</b> Your words go to Sarvam and are kept on Cloudflare. <a href="https://github.com/shivaswaroop40/kalaji">The code is on GitHub</a>.</p>
+    </div>
   </section>
 
   <section class="end">
