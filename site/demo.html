@@ -154,9 +154,10 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 .caps{grid-area:caps;display:grid;align-items:start}
 .caps .cap{grid-area:1/1;visibility:hidden;opacity:0}
 .caps .cap.now{visibility:visible;opacity:1;transition:opacity .45s ease}
-.langs{display:grid;grid-template-columns:repeat(5,auto);margin-top:18px;max-width:560px;border:1px solid var(--red)}
+.langs{display:grid;grid-template-columns:repeat(3,1fr);margin-top:18px;max-width:560px;border:1px solid var(--red)}
 .langs a{padding:10px 4px;text-align:center;font-weight:600;font-stretch:92%;font-size:15.5px;color:var(--red-deep);text-decoration:none;border-left:1px solid var(--red);background:var(--sheet)}
-.langs a:first-child{border-left:0}
+.langs a:nth-child(3n+1){border-left:0}
+.langs a:nth-child(n+4){border-top:1px solid var(--red)}
 .langs a[aria-current="page"]{background:var(--yellow);color:var(--on-yellow)}
 .rec .langs{display:none}
 .chs{grid-area:chs;list-style:none;margin:20px 32px 0;padding:0;display:flex;gap:5px}
@@ -274,7 +275,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
     <div>
       <p class="sub">This is a replay of a real run of the bot, with an invented family. The words are the bot's own. Both voices are Bulbul's.</p>
       <nav class="langs" aria-label="Watch it in another language">
-        <a href="?lang=kn" data-l="kn">Kannada</a><a href="?lang=hi" data-l="hi">Hindi</a><a href="?lang=ta" data-l="ta">Tamil</a><a href="?lang=te" data-l="te">Telugu</a><a href="?lang=ml" data-l="ml">Malayalam</a>
+        <a href="?lang=kn" data-l="kn">Kannada</a><a href="?lang=hi" data-l="hi">Hindi</a><a href="?lang=ta" data-l="ta">Tamil</a><a href="?lang=te" data-l="te">Telugu</a><a href="?lang=ml" data-l="ml">Malayalam</a><a href="?lang=en" data-l="en">English · new</a>
       </nav>
     </div>
   </header>
@@ -306,33 +307,6 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
             <div><span class="tapped" id="k-cal"><span lang="kn">📅 Calendarಗೆ ಹಾಕು</span><small class="g">Add to calendar</small></span></div>
           </div>
         </div>
-      </div></div>
-    </section>
-
-    <section class="ch" data-lang="kn">
-      <div class="cap">
-        <h2>Into your calendar.</h2>
-        <p>One tap gets you a calendar file. Open it and the checkup is in your own calendar.</p>
-      </div>
-      <div class="cell"><div class="msgs">
-        <div class="tap" data-d="900" data-press="k-cal">You tap <span lang="kn">📅 Calendarಗೆ ಹಾಕು</span></div>
-        <div class="m bot" data-d="1300"><span class="fname">📎 kalaji.ics</span><small>Ajji: eye checkup</small></div>
-        <div class="turn bot" data-d="4800">
-          <div class="m bot"><span lang="kn">ಈ file ತೆರೆದ್ರೆ ನಿನ್ನ calendarಗೆ ಸೇರುತ್ತೆ. Google Calendar ಆದ್ರೆ ಕೆಳಗಿನ button ಒತ್ತು.</span><small class="g">Open this file and it goes into your calendar. For Google Calendar, tap the button below.</small></div>
-          <div class="keys"><div><span>Google Calendar ↗</span></div></div>
-        </div>
-      </div></div>
-    </section>
-
-    <section class="ch" data-lang="kn">
-      <div class="cap">
-        <h2>One tap from a call.</h2>
-        <p>Give it Ajji's number once. Kalaji cannot place the call. The button opens her WhatsApp chat.</p>
-        <p class="micro">The number is a made-up example.</p>
-      </div>
-      <div class="cell"><div class="msgs">
-        <div class="m me" data-d="1500">/link Ajji +91 98765 43210</div>
-        <div class="m bot" data-d="6500"><span lang="kn">ಆಯ್ತು. ಇನ್ಮೇಲೆ Ajji ಬಗ್ಗೆ ನೆನಪಿಸುವಾಗ ಅವರ WhatsApp chat ತೆರೆಯೋ button ಇರುತ್ತೆ. Call button ಆ chat ಮೇಲ್ಗಡೆ ಇದೆ.</span><small class="g">Done. From now on, reminders about Ajji will have a button that opens her WhatsApp chat. The call button is at the top of that chat.</small></div>
       </div></div>
     </section>
 
@@ -700,6 +674,132 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       </div></div>
     </section>
 
+    <section class="ch" data-lang="en">
+      <div class="cap">
+        <h2>More than appointments.</h2>
+        <p>Nothing is wrong and there is no date. Kalaji still asks once, a week later.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="500">Sat 26 Dec, 12:00 · Stockholm</div>
+        <div class="m me" data-d="7600" data-clip="note-en">
+          <div class="vn clip"><button type="button" class="pl" data-play="note-en" aria-label="Play the voice note, in English"></button><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i><i style="--h:8px"></i><i style="--h:18px"></i></span><span class="t">You · 0:07</span><audio controls preload="none" src="/clips/note-en.mp3"></audio></div>
+          <div class="big">Thatha has started a vegetable garden on the terrace, he planted tomatoes and beans</div>
+        </div>
+        <div class="turn bot" data-d="4600">
+          <div class="m bot">Got it. Thatha: terrace vegetable garden. I'll remind you on 2 January at 10:30 am.</div>
+          <div class="keys">
+            <div><span>↩ Undo</span><span>✎ Change</span></div>
+            <div><span>📅 Add to calendar</span></div>
+          </div>
+        </div>
+        <div class="day" data-d="600">Sat 2 Jan, 10:30</div>
+        <div class="turn bot" data-d="6600" data-clip="reminder-en1">
+          <div class="m bot">
+            <div class="vn clip"><button type="button" class="pl" data-play="reminder-en1" aria-label="Play the spoken reminder, in English"></button><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i><i style="--h:8px"></i><i style="--h:18px"></i></span><span class="t"><span class="by">Bulbul · </span>English · 0:05</span><audio controls preload="none" src="/clips/reminder-en1.mp3"></audio></div>
+            <b>You wanted to check in with Thatha about terrace vegetable garden.</b>
+            <blockquote>Thatha, How is the garden coming along?</blockquote>
+          </div>
+          <div class="keys">
+            <div><span>📞 Call now</span><span>💬 Send a message ↗</span></div>
+            <div><span>Later</span><span>Skip</span></div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="en">
+      <div class="cap">
+        <h2>Who told you.</h2>
+        <p>Akka passed it on. It is kept under Appa, and the question for Appa does not give her away.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="500">Sat 26 Dec, 12:00</div>
+        <div class="m me" data-d="4600">Akka said Appa skipped his heart check-up last week and has not booked a new one</div>
+        <div class="turn bot" data-d="5600">
+          <div class="m bot">Got it. Appa: heart check-up. I'll remind you tomorrow at 10:30 am.<br>↪ Akka told you this. The question won't mention Akka.</div>
+          <div class="keys">
+            <div><span>↩ Undo</span><span>✎ Change</span></div>
+            <div><span>📅 Add to calendar</span></div>
+          </div>
+        </div>
+        <div class="day" data-d="600">Sun 27 Dec, 10:30</div>
+        <div class="turn bot" data-d="5400" data-clip="reminder-en2">
+          <div class="m bot">
+            <div class="vn clip"><button type="button" class="pl" data-play="reminder-en2" aria-label="Play the spoken reminder, in English"></button><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i><i style="--h:8px"></i><i style="--h:18px"></i></span><span class="t"><span class="by">Bulbul · </span>English · 0:04</span><audio controls preload="none" src="/clips/reminder-en2.mp3"></audio></div>
+            <b>You wanted to check in with Appa about heart check-up.</b>
+            <blockquote>Appa, Did you book a new one?</blockquote>
+          </div>
+          <div class="keys">
+            <div><span>📞 Call now</span><span>💬 Send a message ↗</span></div>
+            <div><span>Later</span><span>Skip</span></div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="en">
+      <div class="cap">
+        <h2>One question after the answer.</h2>
+        <p>Your answer set something going. Kalaji asks about that once, a week on, and stops there.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="500">Sun 27 Dec, 13:30</div>
+        <div class="turn bot" data-d="2800">
+          <div class="m bot"><b>How did it go with Ajji?</b></div>
+          <div class="keys"><div><span>👍 All good</span><span>Nothing new yet</span></div></div>
+        </div>
+        <div class="m me" data-d="4600">I spoke to her. The doctor changed her tablets, she has to take the new ones every night</div>
+        <div class="m bot" data-d="1600">Noted.</div>
+        <div class="turn bot" data-d="4200">
+          <div class="m bot">Got it. Ajji: new tablets. I'll remind you on 3 January at 10:30 am.</div>
+          <div class="keys">
+            <div><span>↩ Undo</span><span>✎ Change</span></div>
+            <div><span>📅 Add to calendar</span></div>
+          </div>
+        </div>
+        <div class="day" data-d="600">Sun 3 Jan, 10:30</div>
+        <div class="turn bot" data-d="6800" data-clip="reminder-en3">
+          <div class="m bot">
+            <div class="vn clip"><button type="button" class="pl" data-play="reminder-en3" aria-label="Play the spoken reminder, in English"></button><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i><i style="--h:8px"></i><i style="--h:18px"></i></span><span class="t"><span class="by">Bulbul · </span>English · 0:06</span><audio controls preload="none" src="/clips/reminder-en3.mp3"></audio></div>
+            <b>You wanted to check in with Ajji about new tablets.</b>
+            <blockquote>Ajji, How are the new tablets suiting you?</blockquote>
+          </div>
+          <div class="keys">
+            <div><span>📞 Call now</span><span>💬 Send a message ↗</span></div>
+            <div><span>Later</span><span>Skip</span></div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
+    <section class="ch" data-lang="en">
+      <div class="cap">
+        <h2>On Sunday, one thing first.</h2>
+        <p>With several things open, an agent hosted by Sarvam picks one. It is told the matters and the days, never a name. Someone who has gone quiet comes with the last thing you heard.</p>
+      </div>
+      <div class="cell"><div class="msgs">
+        <div class="day" data-d="500">Sun 27 Dec, 10:00</div>
+        <div class="turn bot" data-d="7000" data-clip="week-en">
+          <div class="m bot">
+            <div class="vn clip"><button type="button" class="pl" data-play="week-en" aria-label="Play the spoken week, in English"></button><span class="bars" aria-hidden="true"><i style="--h:7px"></i><i style="--h:15px"></i><i style="--h:20px"></i><i style="--h:10px"></i><i style="--h:18px"></i><i style="--h:6px"></i><i style="--h:13px"></i><i style="--h:19px"></i><i style="--h:9px"></i><i style="--h:16px"></i><i style="--h:8px"></i><i style="--h:18px"></i></span><span class="t"><span class="by">Bulbul · </span>English · 0:06</span><audio controls preload="none" src="/clips/week-en.mp3"></audio></div>
+            <b>🗓 Your week</b>
+            <div class="li sep"><b>If you ask about one thing this week:</b> Appa · heart scan</div>
+            <div class="li sep"><b>Coming up</b></div>
+            <div class="li">• Appa · heart scan · Tomorrow, 12:15 pm</div>
+            <div class="li">• Akka · driving test · Thursday, 12:15 pm</div>
+          </div>
+        </div>
+        <div class="day" data-d="600">Four Sundays later</div>
+        <div class="turn bot" data-d="5200">
+          <div class="m bot">
+            <b>🗓 Your week</b>
+            <div class="li sep"><b>It has been a while</b></div>
+            <div class="li">• Chikkamma: knee operation recovery · All good.</div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
     <section class="ch" data-lang="all">
       <div class="cap">
         <h2>Try it.</h2>
@@ -735,20 +835,22 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   var player = document.getElementById("player");
 
   // One language at a time: ?lang=hi keeps the Hindi chapters and the last one, which all share.
-  var lang = (/[?&]lang=(kn|hi|ta|te|ml)\b/.exec(location.search) || [0, "kn"])[1];
+  var lang = (/[?&]lang=(kn|hi|ta|te|ml|en)\b/.exec(location.search) || [0, "kn"])[1];
   Array.prototype.forEach.call(player.querySelectorAll(".ch[data-lang]"), function (ch) {
     if (ch.dataset.lang !== lang && ch.dataset.lang !== "all") ch.parentNode.removeChild(ch);
   });
   Array.prototype.forEach.call(document.querySelectorAll(".langs a"), function (a) { if (a.dataset.l === lang) a.setAttribute("aria-current", "page"); });
   var whose = { hi: "Mummy", ta: "Appa", te: "Akka", ml: "Ammumma" }[lang];
   if (whose) document.querySelector("h1.gloss").textContent = "One voice note about " + whose + ", and what Kalaji does with it.";
+  if (lang === "en") document.querySelector("h1.gloss").textContent = "Care is more than appointments. Four things Kalaji does with what you tell it.";
   var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
   var make = function (tag, cls, html) { var e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e; };
 
   // The reminder clips are the bot's real voice. The note-* clips are a second Bulbul voice reading
   // the person's note. Their lengths in milliseconds, rounded up.
   var CLIPS = { "reminder-kn": 3900, "briefing-kn": 5500, "week-kn": 8700, "reminder-hi": 3700, "reminder-ta": 3600, "reminder-te": 3600, "reminder-hi2": 4500, "reminder-te2": 4200, "reminder-ml": 4200,
-    "note-kn": 3600, "note-hi": 2200, "note-ta": 2600, "note-te": 2500, "note-ml": 3600 };
+    "note-kn": 3600, "note-hi": 2200, "note-ta": 2600, "note-te": 2500, "note-ml": 3600,
+    "note-en": 6700, "reminder-en1": 5400, "reminder-en2": 4100, "reminder-en3": 5600, "week-en": 5600 };
   // A fiftieth of a second of silence, played inside a tap so that later clips are allowed to start.
   var SILENCE = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
 
