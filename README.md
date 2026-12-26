@@ -1,49 +1,82 @@
-# ಕಾಳಜಿ · Kalaji
+<p align="center"><img src="site/logo-640.png" width="84" alt=""></p>
 
-*Kalaji* is Kannada for care. Built for the Sarvam AI Year-End Hackathon, track **Call Family More**.
+<h1 align="center">ಕಾಳಜಿ · Kalaji</h1>
 
-It is for people who live away from their family and call home.
+<p align="center">
+  <i>Kalaji</i> (kaa-Luh-jee) is Kannada for care.<br>
+  Tell it once about someone at home. It reminds you to ask, and later it asks you how it went.
+</p>
+
+<p align="center">
+  <a href="https://kalaji.dev"><b>Site</b></a> ·
+  <a href="https://kalaji.dev/demo"><b>Demo</b></a> ·
+  <a href="demo/kalaji-demo.mp4"><b>Video, 2:30</b></a> ·
+  <a href="https://t.me/kalaji_sarvam_bot?start=demo"><b>Try it in Telegram</b></a>
+</p>
+
+[![kalaji.dev: the question “ಹೇಗಾಯ್ತು?”, how did it go, above a voice note about Amma's test results](demo/kalaji-demo.jpg)](https://kalaji.dev)
+
+Built for the Sarvam AI Year-End Hackathon, track **Call Family More**. It is for people who live away from their family and call home.
 
 After a call home you send Kalaji a voice note, the way you speak at home: "ಅಮ್ಮನ test results Thursday ಬರುತ್ತೆ." On Thursday, at an hour when you are both awake, it tells you what to ask and has a message ready to send in your language. A few hours later it asks you how it went, and keeps your answer for the next call.
 
-It is a Telegram bot, and it is not on the call: it does not make, join or record calls, and only gets what you send it in the chat. You talk to it by voice note, in Kannada, Hindi, Tamil, Telugu, English or any mix of them. It listens in all 22 scheduled languages of India and English, and speaks in eleven of them ([which, and why](#languages)).
+It is a Telegram bot, and it is not on the call: it does not make, join or record calls, and only gets what you send it in the chat. You talk to it by voice note, in Kannada, Hindi, Tamil, Telugu, English or any mix of them. It listens in all 22 scheduled languages of India and English, and speaks in eleven of them (the list is under [More](#more)).
 
 **Why it needs Sarvam.** A sentence at home is half Kannada and half English. Sarvam's models take that sentence as it is spoken, work out who it is about and when, and answer aloud in the same language. Without them this would be an English reminder bot, and nobody in the family talks like that.
 
 **Why I built it.** I live in Stockholm and my family is in India. We speak Kannada with English mixed in. I built Kalaji for the minute after I hang up: I tell it what is coming up at home, and it makes sure I ask about it.
 
-- Site: https://kalaji.dev
-- Demo: https://kalaji.dev/demo (a replay of a real run, with the bot's own words and voice, 1:50)
-- Demo video: [demo/kalaji-demo.mp4](demo/kalaji-demo.mp4) (the same replay as a file)
-- Try it: https://t.me/kalaji_sarvam_bot?start=demo (a one-minute demo with an invented family, then your own voice notes, a few a day)
-
-[![The replay at kalaji.dev/demo: a spoken Kannada reminder with the question to ask](demo/kalaji-demo.jpg)](https://kalaji.dev/demo)
-
 ## What it does
 
 | You | Kalaji |
 |---|---|
-| Send a voice note about someone | Saves it and tells you when it will remind you. Undo and Change sit under the message. |
-| Do nothing | On the day, after the appointment is over: a spoken reminder, the question to ask, and a WhatsApp message drafted in your language. |
+| Send a voice note about someone | Saves it and says when it will remind you. Undo and Change sit under the message. |
+| Do nothing | On the day: a spoken reminder, the question to ask, and a WhatsApp message drafted in your language. |
 | Call or message them | Asks "ಹೇಗಾಯ್ತು?" (how did it go?) and keeps what you say for next time. |
 | Say "calling Amma" | A short spoken briefing: what is open with her, and what she said last time. |
+| Mention good news: "Thatha has started a garden" | One question, a week later. |
+| Say who told you: "Akka said Appa skipped his check-up" | Kept under Appa. The question for Appa does not mention Akka. |
+| Answer with something new: "the doctor changed her tablets" | One question about the tablets a week later, and no more. |
+| Wait for Sunday | The week, spoken: the one thing to ask about first, and who has gone quiet. |
+
+The [demo](https://kalaji.dev/demo) replays real runs of the bot with an invented family, in the bot's own words and voice. Kannada, Hindi, Tamil, Telugu and Malayalam follow one voice note from start to finish. [English](https://kalaji.dev/demo?lang=en) shows the last four rows of this table.
+
+<details>
+<summary><b>Everything else it does, and the commands</b></summary>
+
+| You | Kalaji |
+|---|---|
 | Mention that someone is simply fine | Keeps it as a note with no reminder, and says it back before your next call. |
-| Mention something good or ordinary: Thatha's new vegetable garden | Asks you once, a week later, to ask how it is coming along. Care is not only appointments. |
-| Say who told you: "Akka said Appa skipped his check-up" | Files it under Appa, remembers it came from Akka, and words the question for Appa without mentioning her. |
-| Answer "how did it go?" with something new: "the doctor changed her tablets" | Asks about the tablets once, a week later. One question per matter, never a chain. |
 | Forward a message someone sent you | Reads it as their words and picks out what to follow up. |
 | Send a long voice note, up to five minutes | Writes it out whole, without the "um"s, and picks out each person and matter in it. |
 | Reply "tomorrow evening" to a reminder | Moves it. |
 | Mention a birthday | Brings it back every year. |
 | Tap 📅 under anything it saved | Sends a calendar file that Apple Calendar and Android open, and a Google Calendar link. |
 | Send `/link Amma` | Puts a button on Amma's reminders that opens your Telegram chat with her, or your WhatsApp chat if you give her number. The call button is one tap from there. |
-| Wait for Sunday | A spoken summary of the week: the one thing to ask about first, who you heard about, what is coming, and who has gone quiet, each with the last thing you heard about them. |
 
-Commands: `/people`, `/week`, `/brief <name>`, `/link <name>`, `/city <place>`, `/language`, `/demo`, `/forget`.
+Commands: `/people`, `/threads`, `/week`, `/brief <name>`, `/link <name>`, `/unlink <name>`, `/city <place>`, `/theircity <place>`, `/language`, `/demo`, `/forget`, `/help`. `/start` and `/help` list all of them, with everything else the bot does.
 
 A bot cannot place a call, and no link can start a WhatsApp call, so the buttons open the chat and stop there. A bot also never sees your contacts: it gets the one person you pick, or the one number you type.
 
+</details>
+
 ## Sarvam models
+
+Eight Sarvam products, one job each.
+
+| Product | Job |
+|---|---|
+| `saaras:v4` | Transcribes the voice note, Kannada and English in one sentence. |
+| `sarvam-105b` | Works out who the note is about, what is happening and when. |
+| `sarvam-prism` | Scores whether something needs a follow-up at all. |
+| `mayura:v1`, `sarvam-translate:v1` | Put the question into the language you spoke. |
+| `bulbul:v3` | Speaks the reminder, the briefing and the weekly summary. |
+| Dictate | Writes out a long voice note in one piece. |
+| Token Factory (`gemma4`) | Steps in when Sarvam 105B does not answer. |
+| Managed Agents | On Sunday, picks the one thing to ask about first. It is never given a name. |
+
+<details>
+<summary><b>How each one is used, and what is left to code</b></summary>
 
 | Model | Job |
 |---|---|
@@ -59,7 +92,31 @@ A bot cannot place a call, and no link can start a WhatsApp call, so the buttons
 
 Some things are done in code on purpose. Dates the model gets wrong are corrected afterwards (`settleDate` in `src/time.ts`): a bare "Monday" is the coming Monday, and a day already past carries no date. A date said in full ("the eighth of January") is kept as said, even when it lies weeks ahead. The words of a reminder are fixed sentences filled with what you confirmed, then translated. An earlier version let the model write them freely and it invented an operation that had not happened. For the same reason an entry is dropped when none of its words appear in what you said (`grounded` in `src/sarvam.ts`).
 
-## Languages
+</details>
+
+## Privacy
+
+- Kalaji does not make, join or record calls. It only gets what you send it in the chat.
+- It keeps text, never audio. `/forget` deletes all of it, and it messages nobody but you.
+- It is not end-to-end encrypted. Your words go to Sarvam and are kept on Cloudflare.
+
+<details>
+<summary><b>Privacy in full</b></summary>
+
+- The audio of a voice note is held in memory while it is transcribed and is never stored. A note longer than half a minute is handed to Sarvam Dictate as a job, and Kalaji deletes that job as soon as it has the text.
+- What is stored is what Kalaji tells you it saved: a name, a matter, a date, a question, and what you said happened. It lives in the Durable Object of your chat. `/forget` deletes all of it.
+- Kalaji messages nobody but you. The WhatsApp button opens WhatsApp on your phone with a draft; you send it.
+- A Telegram account or phone number you link to a person is stored with the rest and deleted by `/unlink` or `/forget`. It is used only to build that person's button.
+- On Sunday, when several things are open, their titles and days go to a Sarvam Managed Agent to pick one. No names are sent, and Kalaji deletes the agent's session as soon as it has the answer.
+- It is not end-to-end encrypted. Your words go to Sarvam to be transcribed and understood, and Telegram carries the messages.
+- A deployment has one owner. By default everyone else gets silence. Setting `PUBLIC_DEMO = "true"` lets others run `/demo`, which uses an invented family and stores nothing about real people. Setting `PUBLIC_OPEN = "true"` lets anyone use the whole bot for their own family, within the guest limits below; what they tell it is stored in the same way as the owner's, each chat in its own Durable Object. The bot at `@kalaji_sarvam_bot` is open in this way for the hackathon.
+
+</details>
+
+## More
+
+<details>
+<summary><b>Languages</b></summary>
 
 | | Languages | What works |
 |---|---|---|
@@ -70,7 +127,10 @@ Kalaji answers in the language you last used. `/language Konkani` keeps it in on
 
 Days and times are written in code, never by a model and never through translation (`src/when.ts`): "ನಾಳೆ ಮಧ್ಯಾಹ್ನ 12:15ಕ್ಕೆ", "कल शाम 6 बजे", "on Monday at 12:15 pm". Kannada, Hindi, Tamil and Telugu are composed by hand; ten more take their month, weekday and today/tomorrow words from CLDR; the remaining eight show dates in English.
 
-## How it is built
+</details>
+
+<details>
+<summary><b>How it is built</b></summary>
 
 ```
 Telegram  →  Cloudflare Worker  →  one Durable Object per chat  →  Sarvam
@@ -87,9 +147,14 @@ Telegram  →  Cloudflare Worker  →  one Durable Object per chat  →  Sarvam
 - `src/phone.ts`: checks a phone number before it goes into a WhatsApp link.
 - `agent/` and `scripts/agent.mjs`: the instructions and settings of the Sarvam Managed Agent behind the Sunday summary, and the script that creates it.
 - `src/ogg.ts`: splits a long voice note into pieces of under 30 seconds for Saaras, for when Dictate cannot take it whole.
-- `site/`: the landing page.
+- `site/`: the landing page and the demo page, with the voice clips they play.
+- `demo/`: the demo video and the picture at the top of this page.
+- `test/`: quick checks of the code (`npm test`), and under `test/rehearsal/` the scripted conversations (`npm run rehearse`).
 
-## Run your own copy
+</details>
+
+<details>
+<summary><b>Run your own copy, and the tests</b></summary>
 
 You need a Cloudflare account, a Sarvam API key and a Telegram bot token from [@BotFather](https://t.me/BotFather).
 
@@ -122,21 +187,14 @@ Open `https://t.me/<your_bot>?start=<SETUP_CODE>`. The first chat to do this own
 
 `npm test` runs the tests. `npm run check` type-checks.
 
-`npm run rehearse` plays thirty-seven scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
+`npm run rehearse` plays thirty-eight scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
 
 Settings are in `wrangler.toml`: your time zone and theirs, the voice and its pace, the daily limits.
 
-## Privacy
+</details>
 
-- The audio of a voice note is held in memory while it is transcribed and is never stored. A note longer than half a minute is handed to Sarvam Dictate as a job, and Kalaji deletes that job as soon as it has the text.
-- What is stored is what Kalaji tells you it saved: a name, a matter, a date, a question, and what you said happened. It lives in the Durable Object of your chat. `/forget` deletes all of it.
-- Kalaji messages nobody but you. The WhatsApp button opens WhatsApp on your phone with a draft; you send it.
-- A Telegram account or phone number you link to a person is stored with the rest and deleted by `/unlink` or `/forget`. It is used only to build that person's button.
-- On Sunday, when several things are open, their titles and days go to a Sarvam Managed Agent to pick one. No names are sent, and Kalaji deletes the agent's session as soon as it has the answer.
-- It is not end-to-end encrypted. Your words go to Sarvam to be transcribed and understood, and Telegram carries the messages.
-- A deployment has one owner. By default everyone else gets silence. Setting `PUBLIC_DEMO = "true"` lets others run `/demo`, which uses an invented family and stores nothing about real people. Setting `PUBLIC_OPEN = "true"` lets anyone use the whole bot for their own family, within the guest limits below; what they tell it is stored in the same way as the owner's, each chat in its own Durable Object. The bot at `@kalaji_sarvam_bot` is open in this way for the hackathon.
-
-## Limits
+<details>
+<summary><b>Limits</b></summary>
 
 The owner: 20 messages a minute, 200 memos a day, voice notes up to five minutes.
 
@@ -144,7 +202,10 @@ A guest on an open copy: 20 messages a minute, 60 messages and 8 notes a day, th
 
 Across the deployment: 1,500 calls to Sarvam a day, of which guests may use 500. Reminders that are already promised are sent even when the guests' share is used up. The numbers are in `wrangler.toml` and `src/chat.ts`.
 
-## Known rough edges
+</details>
+
+<details>
+<summary><b>Known rough edges</b></summary>
 
 - Kannada wording is written by hand. Other languages are machine-translated and some button labels read awkwardly. In the twelve text-only languages the wording is formal and has not been read by a native speaker.
 - Several reminders due at the same time arrive as separate messages.
@@ -154,6 +215,8 @@ Across the deployment: 1,500 calls to Sarvam a day, of which guests may use 500.
 - The calendar file and the call buttons have been checked against the formats' rules and in scripted runs, not yet on every phone.
 - `/people`, `/help` and the command replies are in English.
 - A recurring date in a month with fewer days lands on the 28th.
+
+</details>
 
 ## About the timeline
 
