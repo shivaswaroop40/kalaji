@@ -21,6 +21,7 @@ export interface Env {
   DAILY_MEMO_CAP?: string;
   DAILY_DEMO_CAP?: string; // demos started by people other than the owner, per day
   DAILY_GLOBAL_CAP?: string; // calls to Sarvam across everyone, per day
+  WEEKLY_AGENT_ID?: string; // the Sarvam Managed Agent asked, on Sunday, which one matter to raise first (scripts/agent.mjs makes it)
   TTS_MODEL?: string;
   TTS_SPEAKER?: string;
   TTS_PACE?: string;

@@ -28,14 +28,16 @@ It is a Telegram bot, and it is not on the call: it does not make, join or recor
 | Call or message them | Asks "ಹೇಗಾಯ್ತು?" (how did it go?) and keeps what you say for next time. |
 | Say "calling Amma" | A short spoken briefing: what is open with her, and what she said last time. |
 | Mention that someone is simply fine | Keeps it as a note with no reminder, and says it back before your next call. |
+| Mention something good or ordinary: Thatha's new vegetable garden | Asks you once, a week later, to ask how it is coming along. Care is not only appointments. |
+| Say who told you: "Akka said Appa skipped his check-up" | Files it under Appa, remembers it came from Akka, and words the question for Appa without mentioning her. |
+| Answer "how did it go?" with something new: "the doctor changed her tablets" | Asks about the tablets once, a week later. One question per matter, never a chain. |
 | Forward a message someone sent you | Reads it as their words and picks out what to follow up. |
-| Send a photo of an invitation card or an appointment slip | Reads the words on it, shows them back, and saves the day printed there. A caption says who it is about; without one it asks. |
 | Send a long voice note, up to five minutes | Writes it out whole, without the "um"s, and picks out each person and matter in it. |
 | Reply "tomorrow evening" to a reminder | Moves it. |
 | Mention a birthday | Brings it back every year. |
 | Tap 📅 under anything it saved | Sends a calendar file that Apple Calendar and Android open, and a Google Calendar link. |
 | Send `/link Amma` | Puts a button on Amma's reminders that opens your Telegram chat with her, or your WhatsApp chat if you give her number. The call button is one tap from there. |
-| Wait for Sunday | A spoken summary of the week: who you heard about, what is coming, who has gone quiet. |
+| Wait for Sunday | A spoken summary of the week: the one thing to ask about first, who you heard about, what is coming, and who has gone quiet, each with the last thing you heard about them. |
 
 Commands: `/people`, `/week`, `/brief <name>`, `/link <name>`, `/city <place>`, `/language`, `/demo`, `/forget`.
 
@@ -45,17 +47,17 @@ A bot cannot place a call, and no link can start a WhatsApp call, so the buttons
 
 | Model | Job |
 |---|---|
-| `saaras:v4` | Transcribes the voice note. It copes with Kannada and English in one sentence, and reports which language was spoken. When it is unsure of the language, its English rendering of the same audio is used alongside. |
+| `saaras:v4` | Transcribes the voice note. The names you have used before go along as key terms, so Amma is heard as Amma the next time too. It copes with Kannada and English in one sentence, and reports which language was spoken. When it is unsure of the language, its English rendering of the same audio is used alongside. |
 | `sarvam-105b` | Pulls out who the memo is about, what is happening and when. Also applies corrections ("it's on Friday", "call me ನೀನು"). |
-| `sarvam-prism` | Scores whether an item needs a follow-up at all, so "Thatha is fine" is never saved. |
+| `sarvam-prism` | Scores whether an item needs a follow-up at all, so "Thatha is fine" stays a note. It also scores whether a piece of good news is something that goes on (a garden, a new job) and so is worth one question a week later. |
 | `mayura:v1` | Puts the question and the drafted message into the language you spoke, the everyday way, with the English words people mix in. |
 | `sarvam-translate:v1` | Does the same for the twelve languages Mayura does not cover. |
 | `bulbul:v3` | Speaks the reminder, the briefing and the weekly summary. |
-| Document AI (`sarvam-vision-v1`) | Reads the words on a photo: a wedding card, an appointment slip, a notice. |
 | Dictate (`dictate-v1`) | Writes out a voice note longer than half a minute in one piece. Saaras takes thirty seconds at a time, so a long note used to be cut mid-sentence. |
 | Token Factory (`gemma4`) | An open model on the same endpoint, asked when Sarvam 105B is unreachable or twice gives no answer, so a note is not lost to a bad minute. |
+| Managed Agents (the code side of Sarvam's Cowork agent platform) | An agent hosted by Sarvam, defined in `agent/AGENT.md` and `agent/agent.json`. On Sunday, when several things are open, it is asked which one to raise first. It gets the matters and their days, never a name, answers with a number, and its session is deleted straight after. |
 
-Some things are done in code on purpose. Dates the model gets wrong are corrected afterwards (`settleDate` in `src/time.ts`): a bare "Monday" is the coming Monday, and a day already past carries no date. A date written out in full, as on a card ("Sunday, 14 February 2027"), is read in code and kept as written. The words of a reminder are fixed sentences filled with what you confirmed, then translated. An earlier version let the model write them freely and it invented an operation that had not happened. For the same reason an entry is dropped when none of its words appear in what you said (`grounded` in `src/sarvam.ts`).
+Some things are done in code on purpose. Dates the model gets wrong are corrected afterwards (`settleDate` in `src/time.ts`): a bare "Monday" is the coming Monday, and a day already past carries no date. A date said in full ("the eighth of January") is kept as said, even when it lies weeks ahead. The words of a reminder are fixed sentences filled with what you confirmed, then translated. An earlier version let the model write them freely and it invented an operation that had not happened. For the same reason an entry is dropped when none of its words appear in what you said (`grounded` in `src/sarvam.ts`).
 
 ## Languages
 
@@ -83,6 +85,7 @@ Telegram  →  Cloudflare Worker  →  one Durable Object per chat  →  Sarvam
 - `src/names.ts`: checks the spelling of a Kannada name against the letters the speaker used, and rewrites it when the two disagree. In every other script the model's spelling is kept.
 - `src/calendar.ts`: the calendar file and the Google Calendar link.
 - `src/phone.ts`: checks a phone number before it goes into a WhatsApp link.
+- `agent/` and `scripts/agent.mjs`: the instructions and settings of the Sarvam Managed Agent behind the Sunday summary, and the script that creates it.
 - `src/ogg.ts`: splits a long voice note into pieces of under 30 seconds for Saaras, for when Dictate cannot take it whole.
 - `site/`: the landing page.
 
@@ -102,6 +105,8 @@ npx wrangler secret put SETUP_CODE       # any long random string
 npx wrangler deploy
 ```
 
+Optional: `SARVAM_API_KEY=... node scripts/agent.mjs` creates the agent that picks one thing to ask about first on Sunday. Put the id it prints in `wrangler.toml` as `WEEKLY_AGENT_ID` and deploy again. Without it the summary has no such line; nothing else changes.
+
 Before deploying, take the `routes` lines out of `wrangler.toml` (they point at this project's own domain) or replace them with yours.
 
 Point Telegram at the Worker, using the address `wrangler deploy` printed:
@@ -117,25 +122,25 @@ Open `https://t.me/<your_bot>?start=<SETUP_CODE>`. The first chat to do this own
 
 `npm test` runs the tests. `npm run check` type-checks.
 
-`npm run rehearse` plays thirty-three scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
+`npm run rehearse` plays thirty-seven scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
 
 Settings are in `wrangler.toml`: your time zone and theirs, the voice and its pace, the daily limits.
 
 ## Privacy
 
 - The audio of a voice note is held in memory while it is transcribed and is never stored. A note longer than half a minute is handed to Sarvam Dictate as a job, and Kalaji deletes that job as soon as it has the text.
-- A photo is held in memory while Sarvam's Document AI reads it, and Kalaji keeps no copy. Sarvam's documentation says Document AI keeps an uploaded file for eight days; Kalaji has no way to delete it sooner. Do not send a picture you would not want kept that long.
 - What is stored is what Kalaji tells you it saved: a name, a matter, a date, a question, and what you said happened. It lives in the Durable Object of your chat. `/forget` deletes all of it.
 - Kalaji messages nobody but you. The WhatsApp button opens WhatsApp on your phone with a draft; you send it.
 - A Telegram account or phone number you link to a person is stored with the rest and deleted by `/unlink` or `/forget`. It is used only to build that person's button.
+- On Sunday, when several things are open, their titles and days go to a Sarvam Managed Agent to pick one. No names are sent, and Kalaji deletes the agent's session as soon as it has the answer.
 - It is not end-to-end encrypted. Your words go to Sarvam to be transcribed and understood, and Telegram carries the messages.
 - A deployment has one owner. By default everyone else gets silence. Setting `PUBLIC_DEMO = "true"` lets others run `/demo`, which uses an invented family and stores nothing about real people. Setting `PUBLIC_OPEN = "true"` lets anyone use the whole bot for their own family, within the guest limits below; what they tell it is stored in the same way as the owner's, each chat in its own Durable Object. The bot at `@kalaji_sarvam_bot` is open in this way for the hackathon.
 
 ## Limits
 
-The owner: 20 messages a minute, 200 memos a day, voice notes up to five minutes, photos up to 5 MB.
+The owner: 20 messages a minute, 200 memos a day, voice notes up to five minutes.
 
-A guest on an open copy: 20 messages a minute, 60 messages and 8 notes a day, three demos a day, voice notes up to a minute and a half, and a photo counts as a note. A guest is taken to be in India until they send `/city`.
+A guest on an open copy: 20 messages a minute, 60 messages and 8 notes a day, three demos a day, voice notes up to a minute and a half. A guest is taken to be in India until they send `/city`.
 
 Across the deployment: 1,500 calls to Sarvam a day, of which guests may use 500. Reminders that are already promised are sent even when the guests' share is used up. The numbers are in `wrangler.toml` and `src/chat.ts`.
 

@@ -44,6 +44,9 @@ PUBLIC_OPEN = "true"
 GUEST_MEMO_CAP = "8"
 GUEST_TURN_CAP = "60"
 DAILY_PUBLIC_CAP = "500"
+# The Sarvam Managed Agent that picks the one matter to raise first in the Sunday summary.
+# Make your own with scripts/agent.mjs, or remove this line and the summary simply has no such line.
+WEEKLY_AGENT_ID = "01MAS4ESFG0RMNVJDNRYJ6QY7N"
 TTS_MODEL = "bulbul:v3"
 TTS_SPEAKER = "neha"
 TTS_PACE = "1.3"

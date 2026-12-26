@@ -99,8 +99,6 @@ export class Stage {
 
   private async fetch(url: string, init?: any): Promise<Response> {
     // A rehearsed voice note carries its words in the file id; transcription hands them back.
-    // A rehearsed photo is a picture in the fixtures folder, and it is really read by Document AI.
-    if (url.includes("/file/bot") && decodeURIComponent(url).includes("photo:")) return new Response(readFileSync(`test/rehearsal/fixtures/${decodeURIComponent(url).split("photo:")[1]}`));
     // A rehearsed recording is a real Ogg file in the fixtures folder, and it is really written out by Dictate.
     if (url.includes("/file/bot") && decodeURIComponent(url).includes("audio:")) return new Response(readFileSync(`test/rehearsal/fixtures/${decodeURIComponent(url).split("audio:")[1]}`));
     if (url.includes("/file/bot")) return new Response(decodeURIComponent(url).split("said:")[1] ?? "");
@@ -196,12 +194,6 @@ export class Stage {
   lose105b(): void {
     this.without105b = true;
     this.lines.push("_(From here on, Sarvam 105B is made to fail.)_", "");
-  }
-
-  /** Send a photo from the fixtures folder, with or without a caption. */
-  async photo(file: string, caption = ""): Promise<void> {
-    this.lines.push(`**You** _(send a photo: ${file})_${caption ? ` ${caption}` : ""}`, "");
-    await this.deliver({ message: { message_id: this.nextMsg++, chat: { id: CHAT_ID, type: "private" }, photo: [{ file_id: `photo:${file}`, width: 900, height: 1200, file_size: 60_000 }], ...(caption ? { caption } : {}) } });
   }
 
   /** Pick a Telegram contact in the picker that "/link" opens. */

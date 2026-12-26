@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "model": "sarvam-105b",
+  "temperature": 0,
+  "max_output_tokens": 256,
+  "tool_choice": "none",
+  "builtin_tools": []
+}

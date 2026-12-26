@@ -6,7 +6,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { type Env } from "./env";
 import { sameKin } from "./names";
-import { type News, readMemo, readPhoto, inScriptOf, hasOwnScript, canSpeak, OverBudget, aboutToCall, answerQuestion, detectLanguage, extractFollowups, makeInformal, postponeTo, reviseFollowup, findTimeZone, LANGUAGES, readOutcome, speak, toLanguage, transcribe, worthCheckingIn, type Followup } from "./sarvam";
+import { type News, readMemo, askLater, pickFirst, inScriptOf, hasOwnScript, canSpeak, OverBudget, aboutToCall, answerQuestion, detectLanguage, extractFollowups, makeInformal, postponeTo, reviseFollowup, findTimeZone, LANGUAGES, readOutcome, speak, toLanguage, transcribe, worthCheckingIn, type Followup } from "./sarvam";
 import { answerCallback, clearButtons, downloadFile, editText, esc, sendText, sendVoice, typing, type Button, type TgMessage, type TgUpdate, sendFile, askForContact, sendAndHideKeyboard, setButtons } from "./telegram";
 import { googleLink, icsFile, type CalEvent } from "./calendar";
 import { fmtWhen } from "./when";
@@ -29,6 +29,8 @@ interface ThreadRow {
   repeat: string | null;
   title_own: string | null;
   event_time: string | null;
+  /** 1 for a question asked once, a week on (a good thing, or what an answer set going). Nothing is chained onto it. */
+  gentle?: number | null;
   call_time: string | null;
   call_zone: string | null;
   created_at: number;
@@ -49,7 +51,6 @@ type Awaiting =
   | { kind: "outcome"; checkin: number; msg?: number | null; at?: number }
   | { kind: "fix"; thread: number }
   | { kind: "from"; text: string; msg: number }
-  | { kind: "photo"; text: string; msg: number }
   | { kind: "name"; thread: number }
   | { kind: "link"; person: string }
   | null;
@@ -83,7 +84,7 @@ export class ChatStore extends DurableObject<Env> {
     // Reminders whose thread is gone can never be sent; clear them out.
     // Notes with thread 0 stand on their own ("Thatha is fine") and are kept.
     for (const table of ["checkins", "items", "notes"]) this.sql.exec(`DELETE FROM ${table} WHERE thread_id != 0 AND thread_id NOT IN (SELECT id FROM threads)`);
-    for (const column of ["lang TEXT", "repeat TEXT", "title_own TEXT", "event_time TEXT", "call_time TEXT", "call_zone TEXT"]) {
+    for (const column of ["lang TEXT", "repeat TEXT", "title_own TEXT", "event_time TEXT", "call_time TEXT", "call_zone TEXT", "gentle INTEGER"]) {
       try {
         this.sql.exec(`ALTER TABLE threads ADD COLUMN ${column}`);
       } catch {
@@ -464,10 +465,6 @@ export class ChatStore extends DurableObject<Env> {
     if (text === "/forget") return void (await this.say("Delete everything I hold about your people? This cannot be undone.", [[{ text: "Yes, delete everything", callback_data: "forget" }, { text: "Keep it", callback_data: "noop" }]]));
     if (text.startsWith("/")) return void (await this.say(HELP));
 
-    // A photo of a card, a slip or a notice: the words on it are read and treated like a note.
-    const picture = m.photo?.length ? m.photo[m.photo.length - 1] : m.document?.mime_type?.startsWith("image/") ? m.document : undefined;
-    if (picture) return this.onPhoto(picture, m.document?.mime_type ?? "image/jpeg", (m.caption ?? "").trim(), m.message_id);
-
     // A message passed on from someone else: forwarded inside Telegram, or an audio file shared from another app.
     const file = m.voice ?? m.audio ?? (m.document?.mime_type?.startsWith("audio/") ? { ...m.document, duration: 0 } : undefined);
     const passedOn = Boolean(m.forward_origin) || (!m.voice && Boolean(file));
@@ -480,7 +477,7 @@ export class ChatStore extends DurableObject<Env> {
       if (file.duration > 300 || (file.file_size ?? 0) > 4_000_000) return void (await this.say("That one is longer than five minutes. Please send a shorter one.", undefined, m.message_id));
       if (!this.underDailyCap()) return void (await this.say("That is the limit for today. Try again tomorrow."));
       await typing(this.env, this.chatId);
-      const heard = await transcribe(this.env, await downloadFile(this.env, file.file_id));
+      const heard = await transcribe(this.env, await downloadFile(this.env, file.file_id), this.knownPeople());
       if (heard.lang && !passedOn && !this.get("lang_fixed")) this.set("lang", heard.lang);
       if (!heard.text) return void (await this.say("I couldn't hear any words in that. Could you try once more?", undefined, m.message_id));
       said = heard.english ? `${heard.text}\n[The same in English: ${heard.english}]` : heard.text;
@@ -505,34 +502,6 @@ export class ChatStore extends DurableObject<Env> {
       return void (await this.say(`<blockquote expandable>${esc(said)}</blockquote>\n${esc(await this.own("whoSent"))}`, undefined, m.message_id));
     }
     return this.onWords(said, m.message_id, Boolean(file), replyTo);
-  }
-
-  /**
-   * A photo: Document AI reads the words on it, they are shown back, and then they are read like any note.
-   * The caption says who it concerns; without one, Kalaji asks. The picture itself is never kept.
-   */
-  private async onPhoto(picture: { file_id: string; file_size?: number }, mime: string, caption: string, msgId: number): Promise<void> {
-    if (mime !== "image/jpeg" && mime !== "image/png") return void (await this.say(esc(await this.own("asPhoto")), undefined, msgId));
-    if ((picture.file_size ?? 0) > 5_000_000) return void (await this.say(esc(await this.own("asPhoto")), undefined, msgId));
-    if (!this.underDailyCap()) return void (await this.say("That is the limit for today. Try again tomorrow."));
-    await typing(this.env, this.chatId);
-    let text = "";
-    try {
-      text = await readPhoto(this.env, await downloadFile(this.env, picture.file_id), mime);
-    } catch (err) {
-      if (err instanceof OverBudget) throw err;
-      console.log("photo failed", String(err));
-    }
-    if (!text) return void (await this.say(esc(await this.own("cantRead")), undefined, msgId));
-    await this.say(`📷 <i>${esc(await this.own("read"))}</i>\n<blockquote expandable>${esc(text)}</blockquote>`, undefined, msgId);
-    // A screenshot of a chat has the person's name at the top. When Kalaji already knows them, it does not ask.
-    const top = text.split("\n").slice(0, 4).join(" ").toLowerCase();
-    const named = caption || this.knownPeople().find((k) => new RegExp(`(^|[^\\p{L}])${k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\p{L}]|$)`, "u").test(top)) || "";
-    if (!named) {
-      this.set("awaiting", JSON.stringify({ kind: "photo", text, msg: msgId }));
-      return void (await this.say(esc(await this.own("whoAbout")), undefined, msgId));
-    }
-    return this.onMemo(photoNote(named) + text, msgId, false);
   }
 
   /** Ask the shared store whether this chat may own the bot. The first chat to claim it keeps it. */
@@ -577,12 +546,6 @@ export class ChatStore extends DurableObject<Env> {
     if (waiting?.kind === "from") {
       this.set("awaiting", null);
       return this.onMemo(passedNote(said.trim().slice(0, 60)) + waiting.text, waiting.msg, false);
-    }
-
-    // "Ajji" in answer to "Who is this about?", asked of a photo.
-    if (waiting?.kind === "photo") {
-      this.set("awaiting", null);
-      return this.onMemo(photoNote(said) + waiting.text, waiting.msg, false);
     }
 
     // A name in answer to "What's your friend's name?". Anything longer is taken as a new message.
@@ -640,9 +603,8 @@ export class ChatStore extends DurableObject<Env> {
       "When reminders come: on the day of the event, at lunch time on weekdays and mid-morning at weekends on your own clock, when it is daytime for the other person. If you say a time or a part of the day ('remind me in the evening', 'in ten minutes'), that is used instead.",
       "Before a call: send 'calling Amma' to get what to ask and what she said last time.",
       "Commands: /people shows everyone being kept track of, /week shows this week, /city sets where you are, /language pins a language, /demo runs a demo with an invented family, /forget deletes everything.",
-      "Photos: send a screenshot of a message someone sent you on another app, or a photo of their appointment slip or travel ticket. Kalaji reads the words and saves what to ask about and when. A caption says who it is about; without one Kalaji looks for a name it knows at the top, and asks if there is none.",
       "Long voice notes: up to five minutes for the owner of the bot, a minute and a half for a guest.",
-      "What is kept: the text of what you say, never the audio and never a photo.",
+      "What is kept: the text of what you say, never the audio.",
     ].join("\n");
   }
 
@@ -759,7 +721,7 @@ export class ChatStore extends DurableObject<Env> {
     // Saved straight away, one short message each, with Undo and Change under it.
     // What was heard is shown only when nothing came of it; otherwise the saved lines say it all.
     // "Thatha is fine" needs no reminder, but it is kept as a note and said back before the next call.
-    for (const n of news) this.sql.exec("INSERT INTO notes (thread_id, person, text, at) VALUES (0, ?, ?, ?)", n.person, n.text, now);
+    for (const n of news) this.sql.exec("INSERT INTO notes (thread_id, person, text, at) VALUES (0, ?, ?, ?)", n.person, n.told_by ? `${n.text} (${n.told_by})` : n.text, now);
     // An entry that takes the place of an earlier one: the earlier one goes, with its reminders.
     let moved = "";
     for (const f of kept) {
@@ -772,7 +734,23 @@ export class ChatStore extends DurableObject<Env> {
       await this.keep(kept[0], memoMsg, moved);
       return void (await this.scheduleNext());
     }
-    await this.keepAll(kept, news, memoMsg);
+    // Good and everyday news that goes on (a garden, a new job) gets one question a week later.
+    // At most two a note, and never for someone this note already has a reminder for.
+    const plain: News[] = [];
+    for (const n of news) {
+      const taken = kept.some((f) => f.person.toLowerCase() === n.person.toLowerCase()) || kept.filter((f) => f.gentle).length >= 2;
+      const later = taken ? null : await askLater(this.env, n.person, n.text);
+      if (!later) {
+        plain.push(n);
+        continue;
+      }
+      const relation = this.one<{ relation: Followup["relation"] }>("SELECT relation FROM threads WHERE person = ? COLLATE NOCASE ORDER BY id DESC LIMIT 1", n.person)?.relation ?? "family";
+      kept.push({
+        person: n.person, relation, title: later.title, event_date: "", date_phrase: "", ask: [later.ask], tell: [],
+        evidence: n.text, call_time: "", call_zone: "mine", repeat: "none", title_own: "", event_time: "", ask_own: "", gentle: true,
+      });
+    }
+    await this.keepAll(kept, plain, memoMsg);
     await this.scheduleNext();
   }
 
@@ -786,7 +764,7 @@ export class ChatStore extends DurableObject<Env> {
     let nameless: { id: number; person: string } | null = null;
     const ids: number[] = [];
     for (const f of list) {
-      const plan = this.plan(f, now, false);
+      const plan = this.plan(f, now, Boolean(f.gentle));
       const id = this.saveThread(f, memoMsg, plan, now, false);
       ids.push(id);
       const title = await this.titleOf({ title: f.title, title_own: f.title_own });
@@ -801,7 +779,7 @@ export class ChatStore extends DurableObject<Env> {
     if (ids.length) buttons.push([{ text: `📅 ${await this.own("calendar")}`, callback_data: `cal:${all}` }]);
     const parts: string[] = [];
     if (lines.length) parts.push(`${esc(await this.own("savedMany"))}\n${lines.join("\n")}`);
-    if (news.length) parts.push(`📝 ${esc(await this.own("jotted"))}\n${news.map((n) => `• <b>${esc(n.person)}</b>: ${esc(n.text)}`).join("\n")}`);
+    if (news.length) parts.push(`📝 ${esc(await this.own("jotted"))}\n${news.map((n) => `• <b>${esc(n.person)}</b>: ${esc(n.text)}${n.told_by ? ` (${esc(n.told_by)})` : ""}`).join("\n")}`);
     await this.say(parts.join("\n\n"), buttons.length ? buttons : undefined, memoMsg);
     if (nameless) {
       this.set("awaiting", JSON.stringify({ kind: "name", thread: nameless.id }));
@@ -817,13 +795,14 @@ export class ChatStore extends DurableObject<Env> {
 
   private async keep(f: Followup, memoMsg: number | null, lead: string): Promise<void> {
     const now = Date.now();
-    const plan = this.plan(f, now, false);
+    const plan = this.plan(f, now, Boolean(f.gentle));
     const id = this.saveThread(f, memoMsg, plan, now, false);
     const date = parseYmd(f.event_date) ? f.event_date : null;
     const title = await this.titleOf({ title: f.title, title_own: f.title_own });
     const lines = this.hasSentences()
       ? [esc(await this.own(plan.length > 1 ? "savedMore" : "saved", { person: f.person, title, when: this.when(plan[0].dueAt, "sentence") }))]
       : [esc(await this.own("savedMany")), `• <b>${esc(f.person)}</b>: ${esc(title)} · ${esc(this.when(plan[0].dueAt))}`];
+    if (f.told_by) lines.push(`↪ ${esc(await this.own("via", { who: f.told_by }))}`);
     if (date && f.date_phrase && weekdayContradicts(f.date_phrase, date)) lines.push(`⚠️ “${esc(f.date_phrase)}” → ${esc(this.when(date, "label", this.lang, this.theirTz))}?`);
     if ((f.repeat ?? "none") !== "none") lines.push(`🔁 ${esc(await this.own(f.repeat === "yearly" ? "everyYear" : f.repeat === "monthly" ? "everyMonth" : "everyWeek"))}`);
     const [undo, change] = await Promise.all([this.own("undo"), this.own("change")]);
@@ -852,6 +831,11 @@ export class ChatStore extends DurableObject<Env> {
   }
 
   private plan(f: Followup, now: number, once: boolean): PlannedCheckin[] {
+    // A good or everyday thing has no day of its own: one question, a week from now, at the usual hour.
+    if (f.gentle) {
+      const at = slotFor(addDays(ymd(localParts(now, this.theirTz)), 7), this.zones);
+      if (at) return [{ dueAt: at, label: "next call" }];
+    }
     const date = parseYmd(f.event_date) ? f.event_date : null;
     // "Remind me in ten minutes": that moment, whatever else the plan holds.
     let remindAt = f.remind_in ? now + f.remind_in * 1000 : null;
@@ -1003,6 +987,9 @@ export class ChatStore extends DurableObject<Env> {
     if (f.ask.length && f.ask_own) this.sql.exec("INSERT INTO items (thread_id, kind, text) VALUES (?, 'ask_own', ?)", id, f.ask_own);
     for (const t of f.tell) this.sql.exec("INSERT INTO items (thread_id, kind, text) VALUES (?, 'tell', ?)", id, t);
     for (const p of plan) this.sql.exec("INSERT INTO checkins (thread_id, due_at, label) VALUES (?, ?, ?)", id, p.dueAt, p.label);
+    if (f.gentle) this.sql.exec("UPDATE threads SET gentle = 1 WHERE id = ?", id);
+    // Second-hand news is kept as second-hand: the briefing then shows who it came from, apart from what the person said themselves.
+    if (!demo && f.told_by) this.sql.exec("INSERT INTO notes (thread_id, person, text, at) VALUES (?, ?, ?, ?)", id, f.person, `${f.title} (${f.told_by})`, now);
     return id;
   }
 
@@ -1357,9 +1344,27 @@ export class ChatStore extends DurableObject<Env> {
     const [title, hHeard, hComing, hQuiet] = await Promise.all([this.own("weekTitle"), this.own("weekHeard"), this.own("weekComing"), this.own("weekQuiet")]);
     const titles = await Promise.all(coming.map((c) => this.titleOf(c)));
     const lines = [`<b>🗓 ${esc(title)}</b>`];
+    // With several things open, a Sarvam-hosted agent is asked which one to raise first. It is told the matters
+    // and their days and never a name, it answers with a number, and the sentence around that number is written here.
+    const days = (ms: number) => Math.max(0, Math.round(ms / (24 * 60 * MIN)));
+    const matters = [
+      ...coming.map((c) => `${c.title}, due in ${days(c.due_at - now)} days`),
+      ...quiet.map((p) => `someone not heard from for ${days(now - (seen.find((x) => x.person === p)?.at ?? now))} days`),
+    ];
+    const pick = await pickFirst(this.env, matters);
+    const first = pick === null ? "" : pick < coming.length ? `${coming[pick].person} · ${titles[pick]}` : quiet[pick - coming.length];
+    if (first) lines.push("", `<b>${esc(await this.own("weekFirst"))}</b> ${esc(first)}`);
     if (heard.length) lines.push("", `<b>${esc(hHeard)}</b>`, ...heard.map((n) => `• ${esc(n.person)}: ${esc(n.text)}`));
     if (coming.length) lines.push("", `<b>${esc(hComing)}</b>`, ...coming.map((c, i) => `• ${esc(c.person)} · ${esc(titles[i])} · ${esc(this.when(c.due_at))}`));
-    if (quiet.length) lines.push("", `<b>${esc(hQuiet)}</b>`, `• ${esc(quiet.join(", "))}`);
+    // Someone who has gone quiet is named with the last thing heard about them, in the words it was kept in.
+    // That is what gives you something to ask; a bare name only gives you guilt.
+    // "All good" alone says little, so the matter it was said about goes in front of it.
+    const lastHeard = (person: string): string => {
+      const n = this.one<{ text: string; title: string | null }>("SELECT n.text, th.title FROM notes n LEFT JOIN threads th ON th.id = n.thread_id WHERE n.person = ? COLLATE NOCASE ORDER BY n.at DESC LIMIT 1", person);
+      if (n) return n.title && !n.text.toLowerCase().includes(n.title.toLowerCase()) ? `${n.title} · ${n.text}` : n.text;
+      return this.one<{ title: string }>("SELECT title FROM threads WHERE demo = 0 AND person = ? COLLATE NOCASE ORDER BY id DESC LIMIT 1", person)?.title ?? "";
+    };
+    if (quiet.length) lines.push("", `<b>${esc(hQuiet)}</b>`, ...quiet.map((p) => (lastHeard(p) ? `• ${esc(p)}: ${esc(lastHeard(p).slice(0, 140))}` : `• ${esc(p)}`)));
     const words = lines.join("\n");
 
     // The voice says the same headings with names and matters only: no dates, so no digits.
@@ -1487,10 +1492,19 @@ export class ChatStore extends DurableObject<Env> {
     const found = out.resolved ? [] : await extractFollowups(this.env, said, Date.now(), this.theirTz).catch(() => []);
     const more: Followup[] = [];
     for (const f of found) {
-      const same = role.test(f.person) || f.person.toLowerCase() === t.person.toLowerCase();
+      // "She", "her", "he": in a reply about Ajji that is Ajji, not a second person called Her.
+      const same = role.test(f.person) || /^(she|her|he|him|his|they|them)$/i.test(f.person.trim()) || f.person.toLowerCase() === t.person.toLowerCase();
       if (same) {
         if (parseYmd(f.event_date) && f.date_phrase && !vagueDay(f.date_phrase)) more.push({ ...f, person: t.person, relation: t.relation });
       } else if (parseYmd(f.event_date) || ((await worthCheckingIn(this.env, said, f)) ?? 1) >= KEEP_ABOVE) more.push(f);
+    }
+    // The answer set something going (new tablets, physiotherapy): one question about that, a week on.
+    // Once per matter: nothing is chained onto a question that was itself chained.
+    if (!t.gentle && !out.resolved && out.next_title && out.next_ask && !more.some((f) => f.person.toLowerCase() === t.person.toLowerCase())) {
+      more.push({
+        person: t.person, relation: t.relation as Followup["relation"], title: out.next_title, event_date: "", date_phrase: "", ask: [out.next_ask], tell: [],
+        evidence: said.slice(0, 300), call_time: "", call_zone: "mine", repeat: "none", title_own: "", event_time: "", ask_own: "", gentle: true,
+      });
     }
     this.closeThread(t.id);
     await this.say(esc(await this.own("noted")), undefined, msgId);
@@ -1644,11 +1658,8 @@ const PHRASES = {
   savedMany: { en: () => "Got it. I'll remind you:", kn: () => "ಸರಿ, ನೆನಪಿಸ್ತೀನಿ:" },
   movedFrom: { en: (v) => `This was down for ${v.when}. Changed.` },
   removedOne: { en: (v) => `Okay, removed ${v.person}: ${v.title}.`, kn: (v) => `ಸರಿ, ತೆಗೆದೆ. ${v.person}: ${v.title}.` },
+  via: { en: (v) => `${v.who} told you this. The question won't mention ${v.who}.` },
   heard: { en: () => "What I heard:", kn: () => "ನಾನು ಕೇಳಿಸಿಕೊಂಡಿದ್ದು:" },
-  read: { en: () => "What I read:" },
-  whoAbout: { en: () => "Who is this about?" },
-  cantRead: { en: () => "I couldn't read any words in that picture. Could you send a clearer one?" },
-  asPhoto: { en: () => "Please send that as a photo, not as a file." },
   jotted: { en: () => "Noted, no reminder:", kn: () => "ಬರ್ಕೊಂಡೆ, reminder ಇಲ್ಲ:" },
   demoEndOpen: { en: () => "That is the whole loop: you tell it once, it tells you what to ask, and it asks you how it went. Now try it with your own family: send me a voice note about someone.", kn: () => "ಇಷ್ಟೇ: ಒಂದ್ಸಲ ಹೇಳು, ನೆನಪಿಸುತ್ತೆ, ಹೇಗಾಯ್ತು ಅಂತ ಕೇಳುತ್ತೆ. ಈಗ ನಿನ್ನ ಮನೆಯವರ ಬಗ್ಗೆ ಒಂದು voice note ಕಳಿಸು." },
   demoEnd: { en: () => "That is the whole loop: tell it once, get reminded, say how it went. This bot only runs the demo. To use Kalaji with your own family, run your own copy:", kn: () => "ಇಷ್ಟೇ: ಒಂದ್ಸಲ ಹೇಳು, ನೆನಪಿಸುತ್ತೆ, ಹೇಗಾಯ್ತು ಅಂತ ಕೇಳುತ್ತೆ. ಈ bot ಬರೀ demo. ನಿನ್ನ ಮನೆಯವರಿಗೋಸ್ಕರ ಬಳಸೋಕೆ, ನಿನ್ನದೇ copy run ಮಾಡು:" },
@@ -1665,6 +1676,7 @@ const PHRASES = {
   openWeek: { en: (v) => `It has been a week since ${v.person}'s ${v.title}.`, kn: (v) => `${v.person}: ${v.title}. ಒಂದು ವಾರ ಆಯ್ತು.` },
   openSoon: { en: (v) => `${v.person}'s ${v.title} is coming up.`, kn: (v) => `${v.person}: ${v.title}. ಹತ್ತಿರ ಬಂತು.` },
   openCall: { en: (v) => `You wanted to check in with ${v.person} about ${v.title}.`, kn: (v) => `${v.person}: ${v.title}. ಕೇಳ್ಬೇಕು ಅಂದಿದ್ದೆ.` },
+  weekFirst: { en: () => "If you ask about one thing this week:" },
   weekTitle: { en: () => "Your week", kn: () => "ಈ ವಾರ" },
   weekHeard: { en: () => "This week you heard", kn: () => "ಈ ವಾರ ಕೇಳಿದ್ದು" },
   weekComing: { en: () => "Coming up", kn: () => "ಮುಂದೆ" },
@@ -1688,12 +1700,6 @@ function passedNote(who: string): string {
   return `[This message was sent to the speaker by ${who}. The words below are ${who}'s own.]\n`;
 }
 
-/** Put in front of the words read from a photo, so the model knows who they concern and that they are print, not speech. */
-function photoNote(said: string): string {
-  const who = said.trim().replace(/[\[\]"\n]+/g, " ").replace(/[.!?।]+$/, "").slice(0, 80);
-  return `[This is about ${who}. The words below were read from a photo: a screenshot of messages they sent, an appointment slip or a ticket.]\n`;
-}
-
 const REPO = "https://github.com/shivaswaroop40/kalaji";
 /** What a guest is told once, before their first note: where they are taken to be, the day's limit, and what is kept. */
 function guestWelcome(env: Env): string {
@@ -1714,7 +1720,6 @@ const DEMO_ONLY = `This bot only runs a demo for now. Send /demo to see it.\n\nT
 
 const HELP = [
   "🎙 <b>Send a voice note about someone</b>, or forward me a message they sent you. I'll remind you on the day and ask how it went.",
-  "📷 <b>Or send a screenshot</b> of a message they sent you, or a photo of their appointment slip or ticket. I'll read it.",
   "",
   "<b>“calling Amma”</b> · what to ask before a call",
   "/people · everyone I'm keeping track of",
@@ -1725,5 +1730,5 @@ const HELP = [
   "/demo · try it with an invented family",
   "/forget · delete everything",
   "",
-  "<i>I never keep your audio or your photos. Undo removes anything I saved.</i>",
+  "<i>I never keep your audio. Undo removes anything I saved.</i>",
 ].join("\n");

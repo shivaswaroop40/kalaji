@@ -13,8 +13,6 @@ export interface TgMessage {
   voice?: { file_id: string; duration: number; file_size?: number };
   audio?: { file_id: string; duration: number; file_size?: number };
   document?: { file_id: string; mime_type?: string; file_size?: number };
-  /** A photo comes in several sizes, smallest first. */
-  photo?: { file_id: string; file_size?: number; width: number; height: number }[];
   caption?: string;
   /** Present when the message was forwarded from someone else. */
   forward_origin?: { type: string; sender_user?: { first_name?: string }; sender_user_name?: string };
