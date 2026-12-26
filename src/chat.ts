@@ -6,7 +6,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { type Env } from "./env";
 import { sameKin } from "./names";
-import { type News, readMemo, inScriptOf, hasOwnScript, canSpeak, OverBudget, aboutToCall, answerQuestion, detectLanguage, extractFollowups, makeInformal, postponeTo, reviseFollowup, findTimeZone, LANGUAGES, readOutcome, speak, toLanguage, transcribe, worthCheckingIn, type Followup } from "./sarvam";
+import { type News, readMemo, readPhoto, inScriptOf, hasOwnScript, canSpeak, OverBudget, aboutToCall, answerQuestion, detectLanguage, extractFollowups, makeInformal, postponeTo, reviseFollowup, findTimeZone, LANGUAGES, readOutcome, speak, toLanguage, transcribe, worthCheckingIn, type Followup } from "./sarvam";
 import { answerCallback, clearButtons, downloadFile, editText, esc, sendText, sendVoice, typing, type Button, type TgMessage, type TgUpdate, sendFile, askForContact, sendAndHideKeyboard, setButtons } from "./telegram";
 import { googleLink, icsFile, type CalEvent } from "./calendar";
 import { fmtWhen } from "./when";
@@ -49,6 +49,7 @@ type Awaiting =
   | { kind: "outcome"; checkin: number; msg?: number | null; at?: number }
   | { kind: "fix"; thread: number }
   | { kind: "from"; text: string; msg: number }
+  | { kind: "photo"; text: string; msg: number }
   | { kind: "name"; thread: number }
   | { kind: "link"; person: string }
   | null;
@@ -463,6 +464,10 @@ export class ChatStore extends DurableObject<Env> {
     if (text === "/forget") return void (await this.say("Delete everything I hold about your people? This cannot be undone.", [[{ text: "Yes, delete everything", callback_data: "forget" }, { text: "Keep it", callback_data: "noop" }]]));
     if (text.startsWith("/")) return void (await this.say(HELP));
 
+    // A photo of a card, a slip or a notice: the words on it are read and treated like a note.
+    const picture = m.photo?.length ? m.photo[m.photo.length - 1] : m.document?.mime_type?.startsWith("image/") ? m.document : undefined;
+    if (picture) return this.onPhoto(picture, m.document?.mime_type ?? "image/jpeg", (m.caption ?? "").trim(), m.message_id);
+
     // A message passed on from someone else: forwarded inside Telegram, or an audio file shared from another app.
     const file = m.voice ?? m.audio ?? (m.document?.mime_type?.startsWith("audio/") ? { ...m.document, duration: 0 } : undefined);
     const passedOn = Boolean(m.forward_origin) || (!m.voice && Boolean(file));
@@ -472,7 +477,7 @@ export class ChatStore extends DurableObject<Env> {
     let said = "";
     if (file) {
       if (!this.isOwner && (file.duration > 90 || (file.file_size ?? 0) > 2_000_000)) return void (await this.say("That one is longer than a minute and a half. Please send a shorter one.", undefined, m.message_id));
-      if (file.duration > 180 || (file.file_size ?? 0) > 4_000_000) return void (await this.say("That one is longer than three minutes. Please send a shorter one.", undefined, m.message_id));
+      if (file.duration > 300 || (file.file_size ?? 0) > 4_000_000) return void (await this.say("That one is longer than five minutes. Please send a shorter one.", undefined, m.message_id));
       if (!this.underDailyCap()) return void (await this.say("That is the limit for today. Try again tomorrow."));
       await typing(this.env, this.chatId);
       const heard = await transcribe(this.env, await downloadFile(this.env, file.file_id));
@@ -500,6 +505,34 @@ export class ChatStore extends DurableObject<Env> {
       return void (await this.say(`<blockquote expandable>${esc(said)}</blockquote>\n${esc(await this.own("whoSent"))}`, undefined, m.message_id));
     }
     return this.onWords(said, m.message_id, Boolean(file), replyTo);
+  }
+
+  /**
+   * A photo: Document AI reads the words on it, they are shown back, and then they are read like any note.
+   * The caption says who it concerns; without one, Kalaji asks. The picture itself is never kept.
+   */
+  private async onPhoto(picture: { file_id: string; file_size?: number }, mime: string, caption: string, msgId: number): Promise<void> {
+    if (mime !== "image/jpeg" && mime !== "image/png") return void (await this.say(esc(await this.own("asPhoto")), undefined, msgId));
+    if ((picture.file_size ?? 0) > 5_000_000) return void (await this.say(esc(await this.own("asPhoto")), undefined, msgId));
+    if (!this.underDailyCap()) return void (await this.say("That is the limit for today. Try again tomorrow."));
+    await typing(this.env, this.chatId);
+    let text = "";
+    try {
+      text = await readPhoto(this.env, await downloadFile(this.env, picture.file_id), mime);
+    } catch (err) {
+      if (err instanceof OverBudget) throw err;
+      console.log("photo failed", String(err));
+    }
+    if (!text) return void (await this.say(esc(await this.own("cantRead")), undefined, msgId));
+    await this.say(`📷 <i>${esc(await this.own("read"))}</i>\n<blockquote expandable>${esc(text)}</blockquote>`, undefined, msgId);
+    // A screenshot of a chat has the person's name at the top. When Kalaji already knows them, it does not ask.
+    const top = text.split("\n").slice(0, 4).join(" ").toLowerCase();
+    const named = caption || this.knownPeople().find((k) => new RegExp(`(^|[^\\p{L}])${k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\p{L}]|$)`, "u").test(top)) || "";
+    if (!named) {
+      this.set("awaiting", JSON.stringify({ kind: "photo", text, msg: msgId }));
+      return void (await this.say(esc(await this.own("whoAbout")), undefined, msgId));
+    }
+    return this.onMemo(photoNote(named) + text, msgId, false);
   }
 
   /** Ask the shared store whether this chat may own the bot. The first chat to claim it keeps it. */
@@ -544,6 +577,12 @@ export class ChatStore extends DurableObject<Env> {
     if (waiting?.kind === "from") {
       this.set("awaiting", null);
       return this.onMemo(passedNote(said.trim().slice(0, 60)) + waiting.text, waiting.msg, false);
+    }
+
+    // "Ajji" in answer to "Who is this about?", asked of a photo.
+    if (waiting?.kind === "photo") {
+      this.set("awaiting", null);
+      return this.onMemo(photoNote(said) + waiting.text, waiting.msg, false);
     }
 
     // A name in answer to "What's your friend's name?". Anything longer is taken as a new message.
@@ -601,7 +640,9 @@ export class ChatStore extends DurableObject<Env> {
       "When reminders come: on the day of the event, at lunch time on weekdays and mid-morning at weekends on your own clock, when it is daytime for the other person. If you say a time or a part of the day ('remind me in the evening', 'in ten minutes'), that is used instead.",
       "Before a call: send 'calling Amma' to get what to ask and what she said last time.",
       "Commands: /people shows everyone being kept track of, /week shows this week, /city sets where you are, /language pins a language, /demo runs a demo with an invented family, /forget deletes everything.",
-      "What is kept: the text of what you say, never the audio.",
+      "Photos: send a screenshot of a message someone sent you on another app, or a photo of their appointment slip or travel ticket. Kalaji reads the words and saves what to ask about and when. A caption says who it is about; without one Kalaji looks for a name it knows at the top, and asks if there is none.",
+      "Long voice notes: up to five minutes for the owner of the bot, a minute and a half for a guest.",
+      "What is kept: the text of what you say, never the audio and never a photo.",
     ].join("\n");
   }
 
@@ -691,6 +732,14 @@ export class ChatStore extends DurableObject<Env> {
     if (cancelled.length && found.length === 0 && news.length === 0) return void (await this.scheduleNext());
     if (found.length === 1 && news.length === 0) this.set("about", JSON.stringify({ person: found[0].person, at: now }));
 
+    // "Where's the call button?" is a question about Kalaji itself. It gets an answer, and it is asked
+    // before anything else: a question typed just after a note must never be taken as a correction to that note.
+    const asksKalaji = found.length === 0 && news.length === 0 && !showTranscript && !calling && ASKING.test(transcript.trim()) && transcript.length <= 160;
+    if (asksKalaji) {
+      const answer = await answerQuestion(this.env, transcript, this.helpFacts()).catch(() => null);
+      if (answer) return void (await this.say(esc(answer), undefined, memoMsg));
+    }
+
     // Nothing new in it, and something was saved a moment ago: they are correcting that.
     if (found.length === 0 && news.length === 0) {
       const recent = this.one<ThreadRow>("SELECT * FROM threads WHERE demo = 0 AND status = 'open' AND created_at > ? ORDER BY id DESC LIMIT 1", now - 15 * MIN);
@@ -703,11 +752,6 @@ export class ChatStore extends DurableObject<Env> {
     const kept = found.filter((_, i) => scores[i] === null || scores[i]! >= KEEP_ABOVE);
 
     const heard = "";
-    // "Where's the call button?" is a question about Kalaji itself. It gets an answer.
-    if (kept.length === 0 && news.length === 0 && !showTranscript && !calling && ASKING.test(transcript.trim()) && transcript.length <= 160) {
-      const answer = await answerQuestion(this.env, transcript, this.helpFacts()).catch(() => null);
-      if (answer) return void (await this.say(esc(answer), undefined, memoMsg));
-    }
     // "I need to call Amma", with nothing saved about her: say so, with the button to reach her if she is linked.
     if (kept.length === 0 && news.length === 0 && calling) return void (await this.say(esc(await this.own("nothingAbout", { person: calling })), await this.chatButton(calling), memoMsg));
     if (kept.length === 0 && news.length === 0) return void (await this.say(heard + esc(await this.own("nothing")), undefined, memoMsg));
@@ -1601,6 +1645,10 @@ const PHRASES = {
   movedFrom: { en: (v) => `This was down for ${v.when}. Changed.` },
   removedOne: { en: (v) => `Okay, removed ${v.person}: ${v.title}.`, kn: (v) => `ಸರಿ, ತೆಗೆದೆ. ${v.person}: ${v.title}.` },
   heard: { en: () => "What I heard:", kn: () => "ನಾನು ಕೇಳಿಸಿಕೊಂಡಿದ್ದು:" },
+  read: { en: () => "What I read:" },
+  whoAbout: { en: () => "Who is this about?" },
+  cantRead: { en: () => "I couldn't read any words in that picture. Could you send a clearer one?" },
+  asPhoto: { en: () => "Please send that as a photo, not as a file." },
   jotted: { en: () => "Noted, no reminder:", kn: () => "ಬರ್ಕೊಂಡೆ, reminder ಇಲ್ಲ:" },
   demoEndOpen: { en: () => "That is the whole loop: you tell it once, it tells you what to ask, and it asks you how it went. Now try it with your own family: send me a voice note about someone.", kn: () => "ಇಷ್ಟೇ: ಒಂದ್ಸಲ ಹೇಳು, ನೆನಪಿಸುತ್ತೆ, ಹೇಗಾಯ್ತು ಅಂತ ಕೇಳುತ್ತೆ. ಈಗ ನಿನ್ನ ಮನೆಯವರ ಬಗ್ಗೆ ಒಂದು voice note ಕಳಿಸು." },
   demoEnd: { en: () => "That is the whole loop: tell it once, get reminded, say how it went. This bot only runs the demo. To use Kalaji with your own family, run your own copy:", kn: () => "ಇಷ್ಟೇ: ಒಂದ್ಸಲ ಹೇಳು, ನೆನಪಿಸುತ್ತೆ, ಹೇಗಾಯ್ತು ಅಂತ ಕೇಳುತ್ತೆ. ಈ bot ಬರೀ demo. ನಿನ್ನ ಮನೆಯವರಿಗೋಸ್ಕರ ಬಳಸೋಕೆ, ನಿನ್ನದೇ copy run ಮಾಡು:" },
@@ -1640,6 +1688,12 @@ function passedNote(who: string): string {
   return `[This message was sent to the speaker by ${who}. The words below are ${who}'s own.]\n`;
 }
 
+/** Put in front of the words read from a photo, so the model knows who they concern and that they are print, not speech. */
+function photoNote(said: string): string {
+  const who = said.trim().replace(/[\[\]"\n]+/g, " ").replace(/[.!?।]+$/, "").slice(0, 80);
+  return `[This is about ${who}. The words below were read from a photo: a screenshot of messages they sent, an appointment slip or a ticket.]\n`;
+}
+
 const REPO = "https://github.com/shivaswaroop40/kalaji";
 /** What a guest is told once, before their first note: where they are taken to be, the day's limit, and what is kept. */
 function guestWelcome(env: Env): string {
@@ -1660,6 +1714,7 @@ const DEMO_ONLY = `This bot only runs a demo for now. Send /demo to see it.\n\nT
 
 const HELP = [
   "🎙 <b>Send a voice note about someone</b>, or forward me a message they sent you. I'll remind you on the day and ask how it went.",
+  "📷 <b>Or send a screenshot</b> of a message they sent you, or a photo of their appointment slip or ticket. I'll read it.",
   "",
   "<b>“calling Amma”</b> · what to ask before a call",
   "/people · everyone I'm keeping track of",
@@ -1670,5 +1725,5 @@ const HELP = [
   "/demo · try it with an invented family",
   "/forget · delete everything",
   "",
-  "<i>I never keep your audio. Undo removes anything I saved.</i>",
+  "<i>I never keep your audio or your photos. Undo removes anything I saved.</i>",
 ].join("\n");

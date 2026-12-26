@@ -45,6 +45,7 @@ export class Stage {
   private nextMsg = 1000;
   private nextUpdate = 1;
   private env: any;
+  private without105b = false;
   now: number;
 
   constructor(private title: string, startIso: string, vars: Record<string, string> = {}) {
@@ -98,7 +99,13 @@ export class Stage {
 
   private async fetch(url: string, init?: any): Promise<Response> {
     // A rehearsed voice note carries its words in the file id; transcription hands them back.
+    // A rehearsed photo is a picture in the fixtures folder, and it is really read by Document AI.
+    if (url.includes("/file/bot") && decodeURIComponent(url).includes("photo:")) return new Response(readFileSync(`test/rehearsal/fixtures/${decodeURIComponent(url).split("photo:")[1]}`));
+    // A rehearsed recording is a real Ogg file in the fixtures folder, and it is really written out by Dictate.
+    if (url.includes("/file/bot") && decodeURIComponent(url).includes("audio:")) return new Response(readFileSync(`test/rehearsal/fixtures/${decodeURIComponent(url).split("audio:")[1]}`));
     if (url.includes("/file/bot")) return new Response(decodeURIComponent(url).split("said:")[1] ?? "");
+    // A scene can take Sarvam 105B away, to see the stand-in on Token Factory do the work.
+    if (this.without105b && url.endsWith("/chat/completions") && JSON.parse(init.body).model === "sarvam-105b") return new Response("the model is overloaded", { status: 503 });
     if (url.endsWith("/speech-to-text")) return Response.json({ transcript: new TextDecoder().decode(await (init.body.get("file") as Blob).arrayBuffer()), language_code: "kn-IN" });
     if (url.includes("api.telegram.org")) return this.telegram(url.split("/").pop()!, init?.body);
     if (url.endsWith("/text-to-speech")) {
@@ -177,6 +184,24 @@ export class Stage {
         ...(opts.from ? { forward_origin: { type: "user", sender_user: { first_name: opts.from } } } : {}),
       },
     });
+  }
+
+  /** Send a recorded voice note from the fixtures folder. */
+  async recording(file: string, seconds: number): Promise<void> {
+    this.lines.push(`**You 🎤** _(a ${seconds}-second voice note: ${file})_`, "");
+    await this.deliver({ message: { message_id: this.nextMsg++, chat: { id: CHAT_ID, type: "private" }, voice: { file_id: `audio:${file}`, duration: seconds, file_size: 150_000 } } });
+  }
+
+  /** From here on in this scene, Sarvam 105B answers every request with an error. */
+  lose105b(): void {
+    this.without105b = true;
+    this.lines.push("_(From here on, Sarvam 105B is made to fail.)_", "");
+  }
+
+  /** Send a photo from the fixtures folder, with or without a caption. */
+  async photo(file: string, caption = ""): Promise<void> {
+    this.lines.push(`**You** _(send a photo: ${file})_${caption ? ` ${caption}` : ""}`, "");
+    await this.deliver({ message: { message_id: this.nextMsg++, chat: { id: CHAT_ID, type: "private" }, photo: [{ file_id: `photo:${file}`, width: 900, height: 1200, file_size: 60_000 }], ...(caption ? { caption } : {}) } });
   }
 
   /** Pick a Telegram contact in the picker that "/link" opens. */

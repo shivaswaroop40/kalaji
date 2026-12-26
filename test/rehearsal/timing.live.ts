@@ -96,7 +96,7 @@ it("T6 a later note moves or cancels what was saved", async () => {
   console.log(out);
   const end = out.slice(out.lastIndexOf("/people"));
   // The appointment is there once, on Tuesday; the eye checkup is untouched; the interview is gone.
-  expect(end).toMatch(/doctor's appointment[\s\S]*Tue/);
+  expect(end).toMatch(/doctor(['’]s)? appointment[\s\S]*Tue/);
   expect(end).not.toMatch(/Mon 28|Monday/);
   expect(end).toMatch(/eye checkup/i);
   expect(end).not.toMatch(/interview\s*\n⏰/i);

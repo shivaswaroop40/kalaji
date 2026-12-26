@@ -1,6 +1,9 @@
-// Every call to Sarvam lives here. Five products, each with one visible job:
+// Every call to Sarvam lives here. Eight products, each with one visible job:
 //   saaras:v4      speech-to-text   hears the memo (Kannada, English, or both)
 //   sarvam-105b    chat             pulls out who, what and when
+//   gemma4         chat             an open model on Token Factory, asked when Sarvam 105B does not answer
+//   dictate-v1     dictation        writes out a voice note longer than half a minute
+//   sarvam-vision  Document AI      reads the words on a photo of a card or a slip
 //   sarvam-prism   judgement        decides what is worth a check-in
 //   mayura:v1      translation      puts the question into their language
 //   bulbul         text-to-speech   speaks the nudge
@@ -8,7 +11,7 @@
 import type { Env } from "./env";
 import { KANNADA_ENDINGS, sameKin, sameName, settleName } from "./names";
 import { splitOgg, isOgg } from "./ogg";
-import { calendarLines, localParts, parseYmd, secondsUntil, settleDate, zonedToUtc } from "./time";
+import { calendarLines, localParts, parseYmd, secondsUntil, settleDate, writtenDate, datesWritten, zonedToUtc } from "./time";
 
 const BASE = "https://api.sarvam.ai";
 
@@ -40,6 +43,47 @@ async function postJson<T>(env: Env, path: string, body: unknown): Promise<T> {
   });
   if (!res.ok) throw new Error(`Sarvam ${path} returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
   return (await res.json()) as T;
+}
+
+// ---- Document AI: the words on a photo --------------------------------------
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * Read the words printed on a photo: an invitation card, an appointment slip, a notice.
+ * Document AI (Sarvam Vision) works as a job: hand the picture over, wait until it has been read,
+ * then collect the text in reading order. Returns "" when no words were found.
+ */
+export async function readPhoto(env: Env, image: Uint8Array, mime: string): Promise<string> {
+  const headers = { "api-subscription-key": env.SARVAM_API_KEY };
+  const form = new FormData();
+  form.append("file", new Blob([image], { type: mime }), mime === "image/png" ? "photo.png" : "photo.jpg");
+  // No language is named: left alone, it reads Indian scripts and the English beside them.
+  form.append("output_format", "md");
+  await charge(env);
+  const made = await fetch(BASE + "/doc-ai/v1/job/parse", { method: "POST", headers, body: form });
+  if (!made.ok) throw new Error(`Sarvam Document AI returned ${made.status}: ${(await made.text()).slice(0, 300)}`);
+  const { job_id } = (await made.json()) as { job_id: string };
+
+  // A single photo is read in about three seconds. Give it half a minute, then give up.
+  let state = "pending";
+  for (let i = 0; i < 20 && state !== "completed" && state !== "partially_completed"; i++) {
+    await pause(1500);
+    const res = await fetch(`${BASE}/doc-ai/v1/job/${job_id}/status`, { headers });
+    if (!res.ok) continue;
+    state = ((await res.json()) as { status?: string }).status ?? state;
+    if (state === "failed" || state === "rejected") throw new Error(`Sarvam Document AI could not read the photo: ${state}`);
+  }
+  if (state !== "completed" && state !== "partially_completed") throw new Error("Sarvam Document AI took too long");
+
+  const res = await fetch(`${BASE}/doc-ai/v1/job/${job_id}/results`, { headers });
+  if (!res.ok) throw new Error(`Sarvam Document AI results returned ${res.status}`);
+  const data = (await res.json()) as { documents?: { pages?: { blocks?: { text?: string; reading_order?: number }[] }[] }[] };
+  const lines: string[] = [];
+  for (const doc of data.documents ?? [])
+    for (const page of doc.pages ?? [])
+      for (const block of [...(page.blocks ?? [])].sort((a, b) => (a.reading_order ?? 0) - (b.reading_order ?? 0))) if (block.text?.trim()) lines.push(block.text.trim());
+  return lines.join("\n").slice(0, 1500);
 }
 
 // ---- Saaras: speech to text ------------------------------------------------
@@ -93,6 +137,42 @@ async function listen(env: Env, chunk: Uint8Array, mode: "codemix" | "transcribe
   };
 }
 
+// ---- Dictate: a long voice note, written out clean ---------------------------
+
+/**
+ * A note longer than half a minute goes to Dictate whole. It comes back as one clean text, with the
+ * "um"s and the false starts taken out and English words left in Latin letters, where Saaras would
+ * need it cut into pieces that break in the middle of a sentence. Dictate works as a job: hand the
+ * recording over, look in every five seconds, read the text, then delete the job. Null if it has no answer in time.
+ */
+async function dictate(env: Env, audio: Uint8Array): Promise<{ text: string; lang: string | null } | null> {
+  const headers = { "api-subscription-key": env.SARVAM_API_KEY };
+  const form = new FormData();
+  form.append("file", new Blob([audio], { type: "audio/ogg" }), "memo.ogg");
+  form.append("model", "dictate-v1-2026-11-05");
+  form.append("language_code", "auto");
+  form.append("mode", "codemix");
+  await charge(env);
+  const made = await fetch(BASE + "/v2/dictate/jobs", { method: "POST", headers, body: form });
+  if (!made.ok) throw new Error(`Sarvam Dictate returned ${made.status}: ${(await made.text()).slice(0, 300)}`);
+  const { job_id } = (await made.json()) as { job_id: string };
+  let out: { text: string; lang: string | null } | null = null;
+  for (let i = 0; i < 9 && !out; i++) {
+    await pause(5000);
+    const res = await fetch(`${BASE}/v2/dictate/jobs/${job_id}`, { headers });
+    if (!res.ok) continue;
+    const job = (await res.json()) as { job_state?: string; result?: { text?: string; language_code?: string } };
+    if (job.job_state === "Failed") break;
+    if (job.job_state !== "Completed") continue;
+    // Dictate says or-IN for Odia; the rest of Sarvam says od-IN.
+    const code = job.result?.language_code === "or-IN" ? "od-IN" : (job.result?.language_code ?? "");
+    out = { text: (job.result?.text ?? "").trim(), lang: LANGUAGES[code] ? code : null };
+  }
+  // The recording is not left with Sarvam once it has been read.
+  await fetch(`${BASE}/v2/dictate/jobs/${job_id}`, { method: "DELETE", headers }).catch(() => null);
+  return out;
+}
+
 /**
  * Speech to text. `english` is set when the speaker moved between several languages in one note:
  * Saaras writes a note in one language, so the parts in the others come out garbled, and its
@@ -100,6 +180,15 @@ async function listen(env: Env, chunk: Uint8Array, mode: "codemix" | "transcribe
  */
 export async function transcribe(env: Env, audio: Uint8Array): Promise<{ text: string; lang: string | null; english: string }> {
   const chunks = isOgg(audio) ? splitOgg(audio, 28) : [audio];
+  // Longer than one Saaras request can take: Dictate reads it whole. If it cannot, Saaras reads it in pieces.
+  if (chunks.length > 1) {
+    const whole = await dictate(env, audio).catch((err) => {
+      if (err instanceof OverBudget) throw err;
+      console.log("dictate failed", String(err).slice(0, 200));
+      return null;
+    });
+    if (whole?.text && !degenerate(whole.text)) return { text: whole.text, lang: whole.lang, english: "" };
+  }
   const parts: string[] = [];
   const english: string[] = [];
   let lang: string | null = null;
@@ -166,30 +255,44 @@ interface ChatResponse {
   choices: Array<{ message: { content?: string; tool_calls?: Array<{ function: { name: string; arguments: string } }> } }>;
 }
 
+/** The open model on Sarvam's Token Factory that stands in when Sarvam 105B does not answer. */
+const STAND_IN = "gemma4";
+
 async function callTool<T>(env: Env, system: string, user: string, name: string, description: string, parameters: object): Promise<T> {
-  // Now and then the model answers in prose instead of calling the tool. One more try settles it.
+  // Sarvam 105B is asked first, twice: now and then it answers in prose instead of calling the tool.
+  // If it is unreachable, or twice gives no answer, an open model on Token Factory is asked once,
+  // so that a note is not lost to a bad minute. Same endpoint, same key, same tool.
   for (let attempt = 0; ; attempt++) {
-    const data = await postJson<ChatResponse>(env, "/v2/chat/completions", {
-      model: "sarvam-105b",
-      reasoning_effort: "none",
-      // The first try is as repeatable as the model allows: the same memo should be read the same way twice.
-      temperature: attempt === 0 ? 0 : 0.4,
-      seed: 7,
-      max_tokens: 1500,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-      tools: [{ type: "function", function: { name, description, parameters } }],
-      tool_choice: { type: "function", function: { name } },
-    });
+    const model = attempt < 2 ? "sarvam-105b" : STAND_IN;
+    let data: ChatResponse | null = null;
+    try {
+      data = await postJson<ChatResponse>(env, "/v2/chat/completions", {
+        model,
+        reasoning_effort: "none",
+        // The first try is as repeatable as the model allows: the same memo should be read the same way twice.
+        temperature: attempt === 0 ? 0 : attempt === 1 ? 0.4 : 0,
+        seed: 7,
+        max_tokens: 1500,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+        tools: [{ type: "function", function: { name, description, parameters } }],
+        tool_choice: { type: "function", function: { name } },
+      });
+    } catch (err) {
+      if (err instanceof OverBudget || attempt >= 2) throw err;
+      console.log(`${model} did not answer, asking ${STAND_IN}`, String(err).slice(0, 200));
+      attempt = 1; // straight to the stand-in
+      continue;
+    }
     const call = data.choices[0]?.message.tool_calls?.[0];
     try {
       if (call) return JSON.parse(call.function.arguments) as T;
     } catch {
       // Arguments that are not JSON count as no answer.
     }
-    if (attempt >= 1) throw new Error("sarvam-105b returned no tool call");
+    if (attempt >= 2) throw new Error("neither sarvam-105b nor the stand-in returned a tool call");
   }
 }
 
@@ -462,6 +565,7 @@ export interface Saved {
 }
 
 export async function readMemo(env: Env, transcript: string, nowMs: number, theirTz: string, known: string[] = [], saved: Saved[] = []): Promise<{ followups: Followup[]; news: News[]; cancelled: number[] }> {
+  const fromPhoto = /^\[This is about [^\]]*read from a photo/.test(transcript);
   const system = [
     "You read a short voice memo someone recorded about people they care about (family, friends, colleagues) who live far away.",
     "The memo may be in any Indian language, English, or a mix. Find the things worth checking in about later, one entry per person.",
@@ -497,6 +601,11 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     "- If the memo ends with a note in square brackets giving the same thing in English, the speaker moved between several languages and the transcript above it is garbled in places. Use both, and trust the English where they differ.",
     "- If the speaker says they need to talk to, call, message or email someone, that is an entry even though nothing has happened yet: person is who they must reach (a company or office counts, by its name), title is what it is about or simply 'call' or 'email', tell is what they want to say, ask is empty. If they give a time for it ('at 3 PM', 'at 8 in the morning'), that is call_time on the speaker's own clock, and the day they give is event_date.",
     "- If the memo begins with a note in square brackets saying who it is about, every entry is about that person unless the memo clearly names someone else as the one it happens to. A doctor, teacher or office that person deals with is never the person.",
+    // Two more rules, given only when the words were read from a photo. An ordinary note gets the prompt without them.
+    ...(fromPhoto ? [
+      "- If that note also says the words were read from a photo, they are not speech, and the person is the one the note says it concerns. On a slip or a ticket, the event printed there, with its date and time, is the matter; a formal name printed for the person (a patient, a passenger) is that same person and never a second entry; a clinic, a doctor, a bus company or a station is never the person; the title names the event itself (cataract review, bus to Bengaluru), never the heading (APPOINTMENT SLIP, BUS TICKET). In a screenshot of messages, the messages are what that person wrote, so 'I' and 'my' in them mean that person; a line that addresses them by name ('Ok Amma, I will call you') is the speaker's own reply and is not a matter; a clock time beside a message, and a 'last seen' line, say when something was sent and are never the time of an event.",
+      "- A date written out in full (3 January 2027, 08 Jan 2027) is used as written, even when it lies beyond the calendar below.",
+    ] : []),
     "- If the memo begins with a note in square brackets saying it was sent by someone, that sender is the person the matter is about, and 'I' or 'me' in the memo means that sender.",
     "- Leave out of followups anything that needs no follow-up, such as someone simply being fine. That goes in news instead.",
     "- news: one entry for each person the memo gives news about that needs no follow-up (someone is fine, is doing well, liked a gift). person and person_own as above. text: what the speaker said about them, in the speaker's own words and script, at most eight words, with no name in it (ಚೆನ್ನಾಗಿದ್ದಾರೆ, doing well). Never repeat in news a person's matter that is already in followups. Use only what the memo says.",
@@ -553,6 +662,18 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     },
     required: ["followups", "news", "cancelled"],
   });
+  // Words read from a photo are print. The formal name printed for someone is not what the speaker
+  // calls them, and the heading of the card is not the matter, so neither is taken as the speaker's own words.
+  if (fromPhoto) {
+    // A card prints its date in full. When it prints one date only, that is the day, whatever the model made of it.
+    const printed = datesWritten(transcript, nowMs, theirTz);
+    for (const f of out.followups ?? []) {
+      if (!f || typeof f.person !== "string") continue;
+      Object.assign(f, { person_own: f.person, title_own: "" });
+      if (typeof f.title === "string") f.title = f.title.replace(/\s+(invitation|slip|card|notice)$/i, "");
+      if (printed.length === 1 && writtenDate(typeof f.event_date === "string" ? f.event_date : "", transcript, nowMs, theirTz) === null) Object.assign(f, { event_date: printed[0], date_phrase: "" });
+    }
+  }
   // A name the speaker's own letters do not spell is rewritten from those letters, and a name
   // Kalaji already knows keeps the spelling it has.
   const nameOf = (e: { person: string; person_own?: string }): string => {
@@ -601,7 +722,10 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     const whoseDay = whoseWords(f, f.date_phrase ?? "", everyone, transcript);
     const dated = asks.length === 0 || whoseDay === "mine" || (whoseDay === "guessed" && !dayAlsoClaimed(f));
     const tell = (Array.isArray(f.tell) ? f.tell : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 3);
-    const eventDate = dated ? settleDate(typeof f.event_date === "string" ? f.event_date.trim() : "", typeof f.date_phrase === "string" ? f.date_phrase : "", nowMs, theirTz) : "";
+    // A date written out in full is used as written; a bare "Friday" is settled against the calendar.
+    const givenDate = typeof f.event_date === "string" ? f.event_date.trim() : "";
+    // In speech the date must be in this entry's own words for the day; on a card it is anywhere in the print.
+    const eventDate = dated ? (writtenDate(givenDate, fromPhoto ? transcript : String(f.date_phrase ?? ""), nowMs, theirTz) ?? settleDate(givenDate, typeof f.date_phrase === "string" ? f.date_phrase : "", nowMs, theirTz)) : "";
     // A clock time they gave for their own call, or else the part of the day they gave for it.
     const part = { morning: "09:00", afternoon: "14:00", evening: "18:00", night: "20:30" }[String((f as { call_part?: unknown }).call_part)] ?? "";
     const callTime = typeof f.call_time === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(f.call_time.trim()) ? f.call_time.trim() : part;

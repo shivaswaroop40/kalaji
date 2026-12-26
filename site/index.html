@@ -66,7 +66,6 @@ h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;ba
 .first{font-weight:600;font-stretch:108%;font-size:clamp(17px,1.7vw,21px);line-height:1.25;color:var(--ink);margin-bottom:2px;max-width:28em}
 .sub b{font-weight:600;color:var(--ink)}
 .means{font-weight:600;font-stretch:108%;font-size:clamp(17px,1.7vw,21px);line-height:1.2;color:var(--soft);margin-top:-2px;padding-bottom:10px}
-.means .say{font-family:var(--mono);font-weight:400;font-size:.86em;color:var(--red)}
 
 /* hero: what it is on the left, the proof on the right */
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr}
@@ -220,7 +219,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   <div class="ask-row" id="top">
     <p class="first">Amma's test results came on Thursday. Did you ask her:</p>
     <h1 class="ask" aria-label="How did it go?"><span id="typed" lang="kn">ಹೇಗಾಯ್ತು?</span><span class="caret" aria-hidden="true"></span></h1>
-    <p class="means" aria-hidden="true"><span class="say" id="say">hay-gaay-tu</span> · How did it go?</p>
+    <p class="means" aria-hidden="true">How did it go?</p>
   </div>
 
   <header class="hero">
@@ -343,6 +342,9 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       <li><code>sarvam-prism</code><span>Scores whether it needs a follow-up, so “Thatha is fine” is noted, with no follow-up.</span></li>
       <li><code>mayura:v1</code><span>Writes the question in the language you spoke.</span></li>
       <li><code>bulbul:v3</code><span>Speaks the briefing, in eleven languages.</span></li>
+      <li><code>Document AI</code><span>Reads a photo of an invitation or an appointment slip, and keeps the day printed on it.</span></li>
+      <li><code>Dictate</code><span>Writes out a long voice note in one piece.</span></li>
+      <li><code>Token Factory</code><span>An open model steps in when Sarvam 105B does not answer.</span></li>
       </ul>
     </div>
   </header>
@@ -376,7 +378,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
 
   <section class="row">
     <span class="mono">Privacy</span>
-    <p>Kalaji does not make, join or record calls. It only gets what you send it in the chat. It keeps that as text: a name, what is happening, the day, and what you said afterwards. The audio of a voice note is dropped once it has been turned into text. <code>/forget</code> deletes all of it, and Kalaji never messages anyone but you. Your words are processed by Sarvam, an Indian AI company, and kept on Cloudflare. They are not end-to-end encrypted the way WhatsApp is. It runs on one person's hackathon credits, so there is a limit of a few notes a day. To run a copy of your own, <a href="https://github.com/shivaswaroop40/kalaji">the code is on GitHub</a>.</p>
+    <p>Kalaji does not make, join or record calls. It only gets what you send it in the chat. It keeps that as text: a name, what is happening, the day, and what you said afterwards. The audio of a voice note is dropped once it has been turned into text, and a photo once it has been read. <code>/forget</code> deletes all of it, and Kalaji never messages anyone but you. Your words are processed by Sarvam, an Indian AI company, and kept on Cloudflare. They are not end-to-end encrypted the way WhatsApp is. It runs on one person's hackathon credits, so there is a limit of a few notes a day. To run a copy of your own, <a href="https://github.com/shivaswaroop40/kalaji">the code is on GitHub</a>.</p>
   </section>
 
   <section class="end">
@@ -405,8 +407,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   // The headline asks the question in the visitor's own language first, then
   // types it in the others. It runs twice round, pauses when out of sight,
   // and comes to rest where it began. Indian scripts are typed a syllable at a time.
-  // Each word, and how it sounds, in Latin letters broken into syllables.
-  var phrases = [["kn", "ಹೇಗಾಯ್ತು?", "hay-gaay-tu"], ["hi", "कैसा रहा?", "kai-saa ra-haa"], ["ta", "எப்படி போச்சு?", "ep-pa-di poch-chu"], ["te", "ఎలా జరిగింది?", "e-laa ja-ri-gin-di"], ["bn", "কেমন হলো?", "kay-mon ho-lo"]];
+  var phrases = [["kn", "ಹೇಗಾಯ್ತು?"], ["hi", "कैसा रहा?"], ["ta", "எப்படி போச்சு?"], ["te", "ఎలా జరిగింది?"], ["bn", "কেমন হলো?"]];
   var mine = 0;
   (navigator.languages || [navigator.language || ""]).some(function (l) {
     var code = String(l).slice(0, 2).toLowerCase();
@@ -414,8 +415,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
     return false;
   });
   var typed = document.getElementById("typed"), askRow = document.getElementById("top"), seen = true, turns = 0;
-  var sayEl = document.getElementById("say");
-  typed.lang = phrases[mine][0]; typed.textContent = phrases[mine][1]; sayEl.textContent = phrases[mine][2];
+  typed.lang = phrases[mine][0]; typed.textContent = phrases[mine][1];
   function pieces(text) {
     if (window.Intl && Intl.Segmenter) return Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), function (x) { return x.segment; });
     return Array.from(text);
@@ -430,7 +430,6 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
   }
   function write(i, parts, n) {
     typed.lang = phrases[i][0];
-    if (n === 1) sayEl.textContent = phrases[i][2];
     typed.textContent = parts.slice(0, n).join("");
     if (n < parts.length) return wait(function () { write(i, parts, n + 1); }, 70);
     if (i === mine && turns >= 1) return;

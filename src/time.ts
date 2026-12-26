@@ -126,6 +126,49 @@ export function settleDate(date: string, phrase: string, nowMs: number, tz: stri
   return date;
 }
 
+const MONTH_STEMS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/**
+ * A date the memo writes out in full ("14 February 2027", "08 Jan", "08/01/2027") is used as written:
+ * the weekday beside it is not a reason to move it to the coming week. Returns the date, "" when it
+ * is written out but already past or more than a year away, and null when the memo does not write it out.
+ */
+export function writtenDate(date: string, text: string, nowMs: number, tz: string): string | null {
+  const p = parseYmd(date);
+  if (!p) return null;
+  const t = text.toLowerCase();
+  const mon = MONTH_STEMS[p.m - 1];
+  const nth = `0?${p.d}(?:st|nd|rd|th)?`;
+  const words = new RegExp(`(?<!\\d)${nth},?\\s+(?:of\\s+)?${mon}[a-z]*|\\b${mon}[a-z]*\\.?,?\\s+${nth}(?!\\d)`);
+  const figures = new RegExp(`(?<!\\d)0?${p.d}[/.-]0?${p.m}[/.-](?:${p.y}|${String(p.y).slice(2)})(?!\\d)|(?<!\\d)${p.y}-0?${p.m}-0?${p.d}(?!\\d)`);
+  if (!words.test(t) && !figures.test(t)) return null;
+  const today = ymd(localParts(nowMs, tz));
+  return date >= today && date <= addDays(today, 370) ? date : "";
+}
+
+/**
+ * Every date the text writes out in full that is still ahead, within about a year: "14 February 2027",
+ * "Feb 14", "08/01/2027" (day first, as it is written in India). A date with no year is the next one to come.
+ */
+export function datesWritten(text: string, nowMs: number, tz: string): string[] {
+  const today = ymd(localParts(nowMs, tz));
+  const thisYear = Number(today.slice(0, 4));
+  const found = new Set<string>();
+  const add = (y: number, m: number, d: number) => {
+    for (const year of y ? [y] : [thisYear, thisYear + 1]) {
+      const date = `${year}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      if (parseYmd(date) && date >= today && date <= addDays(today, 370)) return void found.add(date);
+    }
+  };
+  const t = text.toLowerCase();
+  const month = `(${MONTH_STEMS.join("|")})[a-z]*`;
+  const full = (y: string | undefined) => (y ? (y.length === 2 ? 2000 + Number(y) : Number(y)) : 0);
+  for (const m of t.matchAll(new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(?:of\\s+)?${month}\\.?,?(?:\\s+(\\d{4}))?`, "g"))) add(full(m[3]), MONTH_STEMS.indexOf(m[2]) + 1, Number(m[1]));
+  for (const m of t.matchAll(new RegExp(`\\b${month}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)(?:,?\\s+(\\d{4}))?`, "g"))) add(full(m[3]), MONTH_STEMS.indexOf(m[1]) + 1, Number(m[2]));
+  for (const m of t.matchAll(/(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)/g)) add(full(m[3]), Number(m[2]), Number(m[1]));
+  return [...found].sort();
+}
+
 /** True when the phrase names a weekday and the date falls on a different one. */
 export function weekdayContradicts(phrase: string, date: string): boolean {
   const lower = phrase.toLowerCase();
