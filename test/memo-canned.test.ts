@@ -118,6 +118,15 @@ describe("a later memo about something already saved", () => {
     const out = await later("Akka's interview got cancelled", { followups: [F({ person: "Akka", person_own: "Akka", title: "interview", event_date: "2026-12-29", ask: ["How did it go?"], replaces: 2 })], news: [], cancelled: [2] });
     expect(out).toEqual({ replaces: [], cancelled: [2], kept: 0 });
   });
+  it("a cancellation with someone else's number goes to the person the memo names", async () => {
+    // What the model once answered: Akka's interview is cancelled, with the number of Amma's appointment.
+    const wrong = { followups: [], news: [{ person: "Akka", person_own: "Akka", text: "interview got cancelled" }], cancelled: [1] };
+    expect((await later("Akka's interview got cancelled", wrong)).cancelled).toEqual([2]);
+    // Amma has two things saved and the memo's words fit neither better: nothing is taken off.
+    expect((await later("Amma's thing got cancelled", { followups: [], news: [], cancelled: [2] })).cancelled).toEqual([]);
+    // With nobody named, the model's number stands.
+    expect((await later("The interview got cancelled", { followups: [], news: [], cancelled: [2] })).cancelled).toEqual([2]);
+  });
   it("a number the model made up cancels nothing", async () => {
     expect((await later("Akka's interview got cancelled", { followups: [], news: [], cancelled: [9] })).cancelled).toEqual([]);
   });

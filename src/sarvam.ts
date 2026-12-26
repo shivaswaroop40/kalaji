@@ -783,7 +783,22 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     if (fit[0].n > 0 && (fit.length === 1 || fit[0].n > fit[1].n)) f.replaces = fit[0].x.id;
     else if (theirs.length === 1) f.replaces = theirs[0].id;
   }
-  const cancelled = [...new Set((Array.isArray(out.cancelled) ? out.cancelled : []).map(Number).filter((id) => saved.some((x) => x.id === id) && (saysCancelled || !open.some((f) => f.replaces === id))))];
+  // A cancellation is not left to the model's number alone either: "Akka's interview got cancelled" once
+  // came back with the number of Amma's appointment. The matter must belong to someone the memo speaks of.
+  // If the number points at somebody else, it is moved to the one saved matter of theirs that the memo's
+  // words fit, and dropped when none does: leaving a thing saved is the safer mistake.
+  const spoken = [...new Set([...open.map((f) => f.person), ...news.map((n) => n.person), ...saved.map((x) => x.person).filter((p) => new RegExp(`(^|[^\\p{L}])${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "iu").test(transcript))])];
+  const said = words([transcript, ...open.map((f) => f.title), ...news.map((n) => n.text)].join(" "));
+  const whose = (id: number): number | null => {
+    const x = saved.find((y) => y.id === id);
+    if (!x) return null;
+    if (spoken.length === 0 || spoken.some((p) => samePerson(p, x.person))) return id;
+    const theirs = saved.filter((y) => spoken.some((p) => samePerson(p, y.person)));
+    const fit = theirs.map((y) => ({ y, n: words(y.title).filter((w) => said.includes(w)).length })).sort((a, b) => b.n - a.n);
+    if (fit.length > 0 && fit[0].n > 0 && (fit.length === 1 || fit[0].n > fit[1].n)) return fit[0].y.id;
+    return theirs.length === 1 ? theirs[0].id : null;
+  };
+  const cancelled = [...new Set((Array.isArray(out.cancelled) ? out.cancelled : []).map((id) => whose(Number(id))).filter((id): id is number => id !== null && (saysCancelled || !open.some((f) => f.replaces === id))))];
   // The cancelled matter itself is not saved again as something to follow up.
   const gone = saved.filter((x) => cancelled.includes(x.id));
   const still = open.filter((f) => !gone.some((x) => x.id === f.replaces || (samePerson(x.person, f.person) && words(x.title).some((w) => words(f.title).includes(w)))));
