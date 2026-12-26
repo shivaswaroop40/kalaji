@@ -19,6 +19,10 @@ it("G1 a guest on an open copy", async () => {
   const out = s.finish();
   console.log(out);
   expect(out).toContain("taking it that you are in India");
+  // A guest's /start is the whole list too. The Sunday message is the owner's, so a guest is pointed at /week.
+  expect(out).toContain("/theircity Mysuru");
+  expect(out).toContain("/week: your week");
+  expect(out).not.toContain("Sunday morning");
   expect(out).toContain("That is the limit for today");
   expect(out).not.toContain("only runs a demo");
 });
@@ -38,4 +42,17 @@ it("G3 a guest who sends too much in a day is told once", async () => {
   const out = s.finish();
   console.log(out);
   expect(out.split("That is all I can take from one person today").length - 1).toBe(1);
+});
+
+it("H1 /start and /help say everything the bot does", async () => {
+  const s = new Stage("H1 start and help", START);
+  await s.claim();
+  await s.user("/start");
+  await s.user("/help");
+  await s.user("how do I tell you where my family lives?");
+  const out = s.finish();
+  console.log(out);
+  for (const c of ["/people", "/threads", "/week", "/brief Amma", "/link Amma", "/unlink Amma", "/city Stockholm", "/theircity Mysuru", "/language", "/demo", "/forget", "/help"]) expect(out, c).toContain(c);
+  expect(out).toContain("Sunday morning");
+  expect(out.split("<b>Commands</b>").length + out.split("**Commands**").length).toBeGreaterThanOrEqual(4);
 });

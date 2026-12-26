@@ -416,7 +416,10 @@ export class ChatStore extends DurableObject<Env> {
           this.set("welcomed", "1");
           await this.say(guestWelcome(this.env));
         };
-        if (text === "/start") return welcome();
+        if (text === "/start") {
+          this.set("welcomed", "1");
+          return void (await this.say(help(false) + "\n\n" + guestTerms(this.env)));
+        }
         if (!this.get("welcomed") && !text.startsWith("/")) await welcome();
       }
       if (m && text === "/start demo") return this.pickDemo("<b>ಕಾಳಜಿ · Kalaji</b>\n\nAfter a call home, send me a voice note about someone in the family. I'll tell you what to ask on the day, and ask you later how it went.\n\nOr see it first with an invented family, in your language:");
@@ -449,7 +452,7 @@ export class ChatStore extends DurableObject<Env> {
     if (!m) return;
 
     if (text.startsWith("/start")) return this.onStart(text.split(/\s+/)[1] ?? "");
-    if (text === "/help") return void (await this.say(HELP));
+    if (text === "/help") return void (await this.say(help(this.isOwner)));
     if (text === "/demo") return this.pickDemo("Pick a language for the demo:");
     if (text === "/threads") return this.onThreads();
     if (text === "/people") return this.onPeople();
@@ -463,7 +466,7 @@ export class ChatStore extends DurableObject<Env> {
     if (this.linking() && looksLikePhone(text) && (this.awaiting()?.kind !== "outcome" || text.replace(/\D/g, "").length >= 7)) return this.onPhone(text);
     if (text.startsWith("/link") || text.startsWith("/unlink")) return this.onLink(text);
     if (text === "/forget") return void (await this.say("Delete everything I hold about your people? This cannot be undone.", [[{ text: "Yes, delete everything", callback_data: "forget" }, { text: "Keep it", callback_data: "noop" }]]));
-    if (text.startsWith("/")) return void (await this.say(HELP));
+    if (text.startsWith("/")) return void (await this.say(help(this.isOwner)));
 
     // A message passed on from someone else: forwarded inside Telegram, or an audio file shared from another app.
     const file = m.voice ?? m.audio ?? (m.document?.mime_type?.startsWith("audio/") ? { ...m.document, duration: 0 } : undefined);
@@ -530,7 +533,7 @@ export class ChatStore extends DurableObject<Env> {
       return;
     }
     if (code === "demo") return this.pickDemo("Pick a language for the demo:");
-    return void (await this.say(HELP));
+    return void (await this.say(help(this.isOwner)));
   }
 
   private async pickDemo(lead: string): Promise<void> {
@@ -602,7 +605,13 @@ export class ChatStore extends DurableObject<Env> {
       "Changing something saved: tap Change under it and say what to change, for example 'at 6 pm', 'tomorrow evening', 'in ten minutes', or a different question. Undo removes it.",
       "When reminders come: on the day of the event, at lunch time on weekdays and mid-morning at weekends on your own clock, when it is daytime for the other person. If you say a time or a part of the day ('remind me in the evening', 'in ten minutes'), that is used instead.",
       "Before a call: send 'calling Amma' to get what to ask and what she said last time.",
-      "Commands: /people shows everyone being kept track of, /week shows this week, /city sets where you are, /language pins a language, /demo runs a demo with an invented family, /forget deletes everything.",
+      "Commands: /people shows everyone being kept track of, /threads shows what is still open, /week shows this week, /brief Amma is the same as 'calling Amma', /link Amma and /unlink Amma add and remove the button to reach her, /city sets where you are, /theircity sets where your people are, /language pins a language and '/language auto' follows you again, /demo runs a demo with an invented family, /forget deletes everything, /help lists all of this.",
+      "Good news and ordinary things: something that goes on in a person's life, like a new garden or a new job, gets one question about a week later. 'Amma is fine' is only noted.",
+      "Who told you: if you say 'Akka said Appa skipped his check-up', it is kept under Appa and the question for Appa does not mention Akka.",
+      "After you answer how it went: if the answer starts something new, like new tablets, there is one question about that a week later, and no more.",
+      "/week: what you heard this week, what is coming up, the one thing to ask about first, and who has gone quiet with the last thing you heard." + (this.isOwner ? " It also comes by itself on Sunday at 10 in the morning." : ""),
+      "Putting a reminder off: tap Later, or reply to it with when, for example 'tomorrow evening'.",
+      "Calls: Kalaji cannot make, join or record a call, and it never contacts your family.",
       "Long voice notes: up to five minutes for the owner of the bot, a minute and a half for a guest.",
       "What is kept: the text of what you say, never the audio.",
     ].join("\n");
@@ -1716,19 +1725,53 @@ function guestWelcome(env: Env): string {
   ].join("\n");
 }
 
+/** What a guest is told with the list: where they are taken to be, and the day's allowance. */
+function guestTerms(env: Env): string {
+  return `I'm taking it that you are in India. If not: <code>/city Stockholm</code>\nThis runs on one person's hackathon credits, so it is ${Number(env.GUEST_MEMO_CAP || "8")} notes a day.`;
+}
+
 const DEMO_ONLY = `This bot only runs a demo for now. Send /demo to see it.\n\nTo use Kalaji with your own family, run your own copy: ${REPO}`;
 
-const HELP = [
-  "🎙 <b>Send a voice note about someone</b>, or forward me a message they sent you. I'll remind you on the day and ask how it went.",
-  "",
-  "<b>“calling Amma”</b> · what to ask before a call",
-  "/people · everyone I'm keeping track of",
-  "/week · this week at a glance",
-  "/link Amma · put a Telegram or WhatsApp button on Amma's reminders",
-  "/city · where you are",
-  "/language · the languages I know, or keep me in one",
-  "/demo · try it with an invented family",
-  "/forget · delete everything",
-  "",
-  "<i>I never keep your audio. Undo removes anything I saved.</i>",
-].join("\n");
+/** Everything Kalaji does and every command it takes. Sent on /start and /help. The Sunday message goes to the owner only. */
+function help(owner: boolean): string {
+  return [
+    "<b>ಕಾಳಜಿ · Kalaji</b>",
+    "Tell me about someone once. I'll remind you to ask, and later I'll ask you how it went.",
+    "",
+    "<b>Tell me</b>",
+    "🎙 A voice note or a typed message, in your own language. Several people in one note is fine.",
+    "↪ Or forward me a message someone sent you.",
+    "🌱 Good news counts: “Thatha has started a garden” gets one question a week later.",
+    "🤫 “Akka said Appa skipped his check-up” is kept under Appa. The question won't mention Akka.",
+    "",
+    "<b>What I do</b>",
+    "• On the day: a spoken reminder with the question to ask, and buttons to call, message, put it off or skip.",
+    "• After: I ask how it went and keep your answer. If it starts something new, I ask about that once, a week later.",
+    "• Birthdays and anything that repeats come round again.",
+    owner
+      ? "• Sunday morning: your week, the one thing to ask about first, and who has gone quiet."
+      : "• /week: your week, the one thing to ask about first, and who has gone quiet.",
+    "",
+    "<b>Say it</b>",
+    "“calling Amma” · what to ask before a call, and what she said last time",
+    "“it moved to Tuesday”, “at 6 pm” · fixes what I saved. So do Change and Undo under it.",
+    "“tomorrow evening” to a reminder · puts it off until then",
+    "A question about how I work · I'll answer it",
+    "",
+    "<b>Commands</b>",
+    "/people · everyone I'm keeping track of",
+    "/threads · what is still open",
+    "/week · this week at a glance",
+    "/brief Amma · the same as “calling Amma”",
+    "/link Amma · a Telegram or WhatsApp button on Amma's reminders",
+    "/unlink Amma · take it off again",
+    "/city Stockholm · where you are",
+    "/theircity Mysuru · where they are",
+    "/language · the languages I know, or keep me in one. /language auto follows you again.",
+    "/demo · try it with an invented family",
+    "/forget · delete everything",
+    "/help · this list",
+    "",
+    "<i>I keep the text of what you say, never your audio. I can't make, join or record a call, and I never contact your family.</i>",
+  ].join("\n");
+}
