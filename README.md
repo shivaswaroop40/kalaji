@@ -48,6 +48,10 @@ The [demo](https://kalaji.dev/demo) replays real runs of the bot with an invente
 
 | You | Kalaji |
 |---|---|
+| Send a photo of a printed prescription or a pharmacy bill | Lists each medicine with the day it lasts until, and asks three days before each one runs out. |
+| Say who is seeing to it: "Akka said she'll pay Appa's premium" | Keeps it under Appa. The question it gives you is for Akka. |
+| Have a doctor's visit coming up for someone | The day before, lists what you noted about them these weeks that the doctor should hear. Nothing noted, nothing sent. |
+| Send `/month` | What falls due at home this month, by person: bills, premiums, tablets, appointments. On the first Sunday of a month it is part of the weekly summary. |
 | Mention that someone is simply fine | Keeps it as a note with no reminder, and says it back before your next call. |
 | Forward a message someone sent you | Reads it as their words and picks out what to follow up. |
 | Send a long voice note, up to five minutes | Writes it out whole, without the "um"s, and picks out each person and matter in it. |
@@ -56,7 +60,7 @@ The [demo](https://kalaji.dev/demo) replays real runs of the bot with an invente
 | Tap 📅 under anything it saved | Sends a calendar file that Apple Calendar and Android open, and a Google Calendar link. |
 | Send `/link Amma` | Puts a button on Amma's reminders that opens your Telegram chat with her, or your WhatsApp chat if you give her number. The call button is one tap from there. |
 
-Commands: `/people`, `/threads`, `/week`, `/brief <name>`, `/link <name>`, `/unlink <name>`, `/city <place>`, `/theircity <place>`, `/language`, `/demo`, `/forget`, `/help`. `/start` and `/help` list all of them, with everything else the bot does.
+Commands: `/people`, `/threads`, `/week`, `/month`, `/brief <name>`, `/link <name>`, `/unlink <name>`, `/city <place>`, `/theircity <place>`, `/language`, `/demo`, `/forget`, `/help`. `/start` and `/help` list all of them, with everything else the bot does.
 
 A bot cannot place a call, and no link can start a WhatsApp call, so the buttons open the chat and stop there. A bot also never sees your contacts: it gets the one person you pick, or the one number you type.
 
@@ -74,7 +78,7 @@ Nine Sarvam products, one job each.
 | `mayura:v1`, `sarvam-translate:v1` | Put the question into the language you spoke. |
 | `bulbul:v3` | Speaks the reminder, the briefing and the weekly summary. |
 | Dictate | Writes out a long voice note in one piece. |
-| Document AI | Reads a photo of a bill: what is to be paid, how much, by when. |
+| Document AI | Reads a photo of a bill or a printed prescription. |
 | Token Factory (`gemma4`) | Steps in when Sarvam 105B does not answer. |
 | Managed Agents | On Sunday, picks the one thing to ask about first. It is never given a name. |
 
@@ -90,7 +94,7 @@ Nine Sarvam products, one job each.
 | `sarvam-translate:v1` | Does the same for the twelve languages Mayura does not cover. |
 | `bulbul:v3` | Speaks the reminder, the briefing and the weekly summary. |
 | Dictate (`dictate-v1`) | Writes out a voice note longer than half a minute in one piece. Saaras takes thirty seconds at a time, so a long note used to be cut mid-sentence. |
-| Document AI | Reads the words on a photo of a bill or a payment notice. Sarvam 105B then picks out what is to be paid, the amount and the last day. An amount that is not printed on the paper is dropped, and the name printed on the bill is never taken as the person: that comes from your caption, or Kalaji asks. Anything that is not a bill is turned away. |
+| Document AI | Reads the words on a photo of a bill or a payment notice. Sarvam 105B then picks out what is to be paid, the amount and the last day. An amount that is not printed on the paper is dropped, and the name printed on the bill is never taken as the person: that comes from your caption, or Kalaji asks. A printed prescription or a pharmacy bill is read the same way: each medicine, its dose and for how many days. How long it lasts is counted in code from the date on the paper, and a medicine with no dose printed is listed and not counted. Anything else is turned away. |
 | Token Factory (`gemma4`) | An open model on the same endpoint, asked when Sarvam 105B is unreachable or twice gives no answer, so a note is not lost to a bad minute. |
 | Managed Agents (the code side of Sarvam's Cowork agent platform) | An agent hosted by Sarvam, defined in `agent/AGENT.md` and `agent/agent.json`. On Sunday, when several things are open, it is asked which one to raise first. It gets the matters and their days, never a name, answers with a number, and its session is deleted straight after. |
 
@@ -108,7 +112,8 @@ Some things are done in code on purpose. Dates the model gets wrong are correcte
 <summary><b>Privacy in full</b></summary>
 
 - The audio of a voice note is held in memory while it is transcribed and is never stored. A note longer than half a minute is handed to Sarvam Dictate as a job, and Kalaji deletes that job as soon as it has the text.
-- A photo of a bill goes to Sarvam Document AI to be read and is never stored. Kalaji keeps what the bill is, the amount and the due day.
+- A photo of a bill or a prescription goes to Sarvam Document AI to be read and is never stored. Kalaji keeps what the bill is, the amount and the due day, or the medicine names and the day each runs out.
+- The day before a doctor's visit, the notes kept about that person go to Sarvam 105B, which answers with numbers only. The notes are shown to you in the words they were kept in.
 - What is stored is what Kalaji tells you it saved: a name, a matter, a date, a question, and what you said happened. It lives in the Durable Object of your chat. `/forget` deletes all of it.
 - Kalaji messages nobody but you. The WhatsApp button opens WhatsApp on your phone with a draft; you send it.
 - A Telegram account or phone number you link to a person is stored with the rest and deleted by `/unlink` or `/forget`. It is used only to build that person's button.
@@ -192,7 +197,7 @@ Open `https://t.me/<your_bot>?start=<SETUP_CODE>`. The first chat to do this own
 
 `npm test` runs the tests. `npm run check` type-checks.
 
-`npm run rehearse` plays forty-three scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
+`npm run rehearse` plays forty-seven scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
 
 Settings are in `wrangler.toml`: your time zone and theirs, the voice and its pace, the daily limits.
 
