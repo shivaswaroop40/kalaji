@@ -223,6 +223,8 @@ export interface Followup {
    * runs out on event_date. Both are asked about a few days before the day, while there is still time to act.
    */
   kind?: "pay" | "stock";
+  /** Someone else who is taking care of this for the person ("Akka will pay Appa's premium"). The question goes to them. */
+  handled_by?: string;
 }
 
 interface ChatResponse {
@@ -280,6 +282,11 @@ export function grounded(titleOwn: string, transcript: string): boolean {
   const memo = transcript.toLowerCase();
   // A stem is enough: ಕಣ್ಣಿನ and ಕಣ್ಣು are the same word with different endings.
   return words.some((w) => memo.includes(w.slice(0, Math.max(3, w.length - 2))));
+}
+
+/** True if the text has letters of a script that the memo never used: the model translated, the speaker did not say it. */
+function otherScript(text: string, transcript: string): boolean {
+  return [...text].some((ch) => ch > "\u024f" && /\p{L}/u.test(ch) && !transcript.includes(ch));
 }
 
 /** "snehita" becomes "Snehita": a name always starts with a capital. */
@@ -566,6 +573,7 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     "- tell: things the speaker said they want to tell or do for that person. Often empty.",
     "- evidence: the exact words from the memo this entry rests on, copied verbatim.",
     "- told_by: ONLY when the speaker says someone else told them this about the person ('Akka said Appa skipped his check-up', 'I heard from Chikkappa that Ajji fell', ಅಕ್ಕ ಹೇಳಿದ್ಲು, दीदी ने बताया), the name of the one who told them, in Latin letters. Empty string when the person told the speaker themselves or the memo does not say. The entry is about the person the news concerns, never about the one who told it, and the one who told it gets no entry unless the memo also says something about them. ask and tell never name the one who told: the question is put to the person as someone who simply cares.",
+    "- handled_by: the name, in Latin letters, of someone other than that person who the memo says is taking care of this matter for them ('Akka said she will pay Appa's premium' gives Akka; 'Chikkappa is taking Ajji to the eye hospital' gives Chikkappa). An empty string in every other case, and when it is the speaker who will do it. It changes nothing else about the entry.",
     "- event_time: the time of day the matter itself happens, if the memo gives one, as 24-hour HH:MM on that person's clock. 'ten in the morning' is 10:00. A part of the day counts: morning, ಬೆಳಗ್ಗೆ, सुबह is 09:00; afternoon, ಮಧ್ಯಾಹ್ನ, दोपहर is 14:00; evening, ಸಂಜೆ, शाम is 18:00; night, ರಾತ್ರಿ, रात is 20:00. Empty string if the memo gives none.",
     "- call_time: ONLY if the speaker says at what time they themselves want to call, check in or be reminded (for example 'I will call around 2 my time', 'remind me at 3:37'), that time as 24-hour HH:MM, reading a bare hour as daytime (2 means 14:00). The time of an appointment or event is never call_time. Empty string otherwise.",
     "- call_part: the part of the day the speaker gives for their own call or for the reminder, when they give no clock time for it ('I will call her in the evening', 'remind me on Sunday night', 'remind me tomorrow morning', ಸಂಜೆ call ಮಾಡ್ತೀನಿ, ನಾಳೆ ಬೆಳಗ್ಗೆ ನೆನಪಿಸು, शाम को call करूँगा): 'morning', 'afternoon', 'evening' or 'night'. Empty string otherwise. The part of the day of the appointment or event itself belongs in event_time, never here.",
@@ -617,6 +625,7 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
             tell: { type: "array", items: { type: "string" } },
             evidence: { type: "string" },
             told_by: { type: "string" },
+            handled_by: { type: "string" },
             event_time: { type: "string" },
             call_time: { type: "string" },
             call_date: { type: "string" },
@@ -664,7 +673,11 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     .map((n) => ({ person: nameOf(n), text: n.text.trim().slice(0, 120), told_by: toldBy(n as { person: string; told_by?: unknown }) }));
   const raw = (out.followups ?? [])
     .filter((f) => f && typeof f.person === "string" && f.person.trim() && typeof f.title === "string" && f.title.trim())
-    .filter((f) => grounded(typeof f.title_own === "string" ? f.title_own : "", transcript) && named(f, transcript))
+    // Words in a script the memo never used are the model's translation, not the speaker's: then the English title has to come from the memo.
+    .filter((f) => {
+      const own = typeof f.title_own === "string" ? f.title_own : "";
+      return (otherScript(own, transcript) ? grounded(f.title, transcript) : grounded(own, transcript)) && named(f, transcript);
+    })
     .slice(0, 10);
   const everyone = [...raw, ...rawNews];
   // Someone else's matter pinned on a person is dropped when the model also gave it to its owner (Doddamma's
@@ -712,17 +725,28 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     const runsOut = lasts === null ? "" : addDays(ymd(localParts(nowMs, theirTz)), lasts);
     const kind = runsOut ? "stock" : f.kind === "pay" && eventDate ? "pay" : undefined;
     // "electricity bill due" is the electricity bill; "ten BP tablets left" are the BP tablets.
-    const named = kind === "pay" ? title.replace(/\s+(due|payment due|due date)$/i, "") : kind === "stock" ? title.replace(/^(\d+|a few|some|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty)\s+/i, "").replace(/\s+(left|remaining|running (out|low))$/i, "") : title;
+    // "eye hospital" on a day is a visit to it: "Today is Ajji's eye hospital visit" reads as a sentence.
+    const placed = eventDate && /(hospital|clinic|doctor|dentist)$/i.test(title) ? `${title} visit` : title;
+    const named = kind === "pay" ? title.replace(/\s+(due|payment due|due date)$/i, "") : kind === "stock" ? title.replace(/^(\d+|a few|some|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty)\s+/i, "").replace(/\s+(left|remaining|running (out|low))$/i, "") : placed;
+    // Someone else is seeing to it: the question is theirs, and it says whose matter it is.
+    const whose = nameOf(f);
+    const rawHandler = typeof (f as { handled_by?: unknown }).handled_by === "string" ? tidyName((f as { handled_by: string }).handled_by).slice(0, 40) : "";
+    const handler = rawHandler && rawHandler.toLowerCase() !== whose.toLowerCase() && (grounded(rawHandler, transcript) || known.some((k) => k.toLowerCase() === rawHandler.toLowerCase())) ? rawHandler : "";
+    const forHandler = asks[0] && asks[0].toLowerCase().includes(whose.toLowerCase()) ? asks[0]
+      : kind === "pay" ? `Has ${whose}'s ${named} been paid?`
+      : kind === "stock" ? `Have you got more of ${whose}'s ${named}?`
+      : eventDate ? `How did ${whose}'s ${named} go?` : `How is ${whose}'s ${named} going?`;
     return {
-      person: nameOf(f),
+      person: whose,
       relation: ["family", "friend", "other"].includes(f.relation) ? f.relation : "other",
       title: named,
+      handled_by: handler || undefined,
       kind,
       event_date: runsOut || eventDate,
       date_phrase: dated && typeof f.date_phrase === "string" ? f.date_phrase.trim() : "",
       // For someone's health there is one right question, and it is not left to the model.
       // A payment and a supply have theirs too: has it been paid, is there more.
-      ask: kind === "pay" ? [asks[0] || `Has the ${named} been paid?`] : kind === "stock" ? [asks[0] || `Have you got more ${named}?`] : HEALTH.test(title) ? ["How are you feeling now?"] : asks,
+      ask: handler ? [forHandler] : kind === "pay" ? [asks[0] || `Has the ${named} been paid?`] : kind === "stock" ? [asks[0] || `Have you got more ${named}?`] : HEALTH.test(title) ? ["How are you feeling now?"] : asks,
       tell,
       evidence: typeof f.evidence === "string" ? f.evidence.trim().slice(0, 300) : "",
       told_by: toldBy(f as { person: string; told_by?: unknown }),
@@ -735,8 +759,8 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
       repeat: f.repeat === "weekly" || f.repeat === "monthly" || f.repeat === "yearly" ? f.repeat : "none",
       // A second matter after a comma is cut off before the length is judged.
       // The speaker's own words are words they used. A title with letters of a script the note never used is the model's, and is dropped.
-      title_own: typeof f.title_own === "string" && ![...f.title_own].some((ch) => ch > "\u024f" && /\p{L}/u.test(ch) && !transcript.includes(ch)) ? withoutDate(f.title_own.split(/[,;]/)[0]).slice(0, 60) : "",
-      ask_own: typeof f.ask_own === "string" && asks.length && !HEALTH.test(title) && !/\p{Nd}/u.test(f.ask_own) && !namesADay(f.ask_own) ? f.ask_own.trim().slice(0, 160) : "",
+      title_own: typeof f.title_own === "string" && !otherScript(f.title_own, transcript) ? withoutDate(f.title_own.split(/[,;]/)[0]).slice(0, 60) : "",
+      ask_own: typeof f.ask_own === "string" && asks.length && !otherScript(f.ask_own, transcript) && !HEALTH.test(title) && !/\p{Nd}/u.test(f.ask_own) && !namesADay(f.ask_own) ? f.ask_own.trim().slice(0, 160) : "",
       event_time: eventTime,
       // Nothing to ask, nothing to tell and no day: the model itself found nothing to do about it.
       bare: asks.length === 0 && tell.length === 0 && !eventDate && !callTime && !eventTime,
@@ -776,6 +800,11 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
   // A question for Appa never gives away that Akka told on him. If the model's question names her, a plain one takes its place.
   for (const f of open) {
     const who = (f.told_by ?? "").toLowerCase();
+    // With someone else seeing to it, the question is for them, in English first: words meant for the person no longer fit.
+    if (f.handled_by) {
+      f.ask_own = "";
+      continue;
+    }
     if (who && [...f.ask, ...f.tell, f.ask_own ?? ""].some((x) => x.toLowerCase().includes(who))) Object.assign(f, { ask: ["How are you doing?"], tell: [], ask_own: "" });
   }
   // One note per person, however many times the model mentions them.
@@ -882,39 +911,117 @@ export interface Bill {
   person: string;
 }
 
+export interface Medicine {
+  /** As printed, with its strength: "Telvas 40 mg". */
+  name: string;
+  /** How many days it lasts from the date on the paper. 0 when no dose is printed, so it cannot be counted. */
+  days: number;
+}
+
+export interface Paper {
+  bill: Bill | null;
+  medicines: Medicine[];
+  /** The person named in the caption, if any. */
+  person: string;
+  /** The date printed on the paper, YYYY-MM-DD, or "". */
+  dated: string;
+}
+
 /**
- * What a photographed bill or payment notice asks for. Null when the words are not a bill at all:
- * Kalaji reads bills from photos and nothing else.
+ * What a photographed paper holds. Kalaji reads two kinds: a bill or payment notice (what, how much, by when),
+ * and a printed prescription or pharmacy bill (each medicine and how long it lasts). Anything else is neither.
  */
-export async function readBill(env: Env, words: string, caption: string, nowMs: number, theirTz: string): Promise<Bill | null> {
-  const out = await callTool<{ is_bill?: boolean; title?: string; amount?: string; due?: string; person?: string }>(
+export async function readPaper(env: Env, words: string, caption: string, nowMs: number, theirTz: string): Promise<Paper> {
+  const out = await callTool<{ kind?: string; is_bill?: boolean; title?: string; amount?: string; due?: string; person?: string; date?: string; medicines?: { name?: string; quantity?: number; per_day?: number; days?: number }[] }>(
     env,
     [
       "Below are the words read from a photo, and the caption the sender wrote with it, which may be empty.",
-      "Decide whether the photo is a bill or a notice asking for a payment: electricity, water, gas, phone, internet, property tax, rent, school or hospital fees, an insurance premium, a loan instalment.",
-      "- is_bill: true only for such a paper. A receipt for something already paid, a prescription, a ticket, a letter or a chat is not one.",
+      "- kind: 'bill' for a bill or a notice asking for a payment: electricity, water, gas, phone, internet, property tax, rent, school or hospital fees, an insurance premium, a loan instalment. 'medicines' for a doctor's printed prescription, or a pharmacy bill that lists the medicines bought. 'other' for anything else: a receipt for something else already paid, a ticket, a letter, a chat, a card.",
+      "For kind 'bill':",
       "- title: what is to be paid, in two to four plain English words, with no company name and no amount: electricity bill, water bill, health insurance premium.",
       "- amount: the total to pay as printed, with its currency sign or word (₹1,840, Rs. 12,500). The amount due now, not arrears lines or the amount after the due date. Empty if none is printed.",
       "- due: the last day to pay without a penalty, as YYYY-MM-DD. Indian papers write day first: 05/01/2027 is 5 January 2027. Empty if none is printed. Never the bill date or the reading date.",
-      "- person: ONLY the name or kinship word in the caption that says whose bill it is (\"Appa's electricity bill\" gives Appa), in Latin letters. Empty if the caption names nobody. Never a name printed on the bill.",
-      "Use only what is written. Never guess an amount or a date.",
+      "For kind 'medicines':",
+      "- medicines: one entry per tablet or capsule, at most eight. name is as printed, with its strength, without Tab. or Cap. in front (Telvas 40 mg). quantity is how many were given or prescribed, 0 if not printed. per_day is how many are taken in a day, from the printed dose only: 1-0-1 is 2, 1-0-0 is 1, 1-1-1 is 3, OD or once daily is 1, BD or twice daily is 2, TDS is 3, once a week is 0.14; 0 if no dose is printed. days is for how many days it is prescribed, if printed (30 days is 30, 8 weeks is 56), else 0. Leave out syrups, drops, creams, inhalers and injections.",
+      "- date: the date printed on the paper (the prescription date or the bill date) as YYYY-MM-DD, day first. Empty if none.",
+      "For every kind:",
+      "- person: ONLY the name or kinship word in the caption that says whose paper it is (\"Appa's electricity bill\" gives Appa, \"Ajji's medicines\" gives Ajji), in Latin letters. Empty if the caption names nobody. Never a name printed on the paper.",
+      "Use only what is written. Never guess an amount, a date or a dose.",
       `Today is ${ymd(localParts(nowMs, theirTz))}.`,
     ].join("\n"),
     `Caption: ${caption || "(none)"}\nWords on the photo:\n${words}`,
-    "read_bill",
-    "Record what the bill asks for.",
-    { type: "object", properties: { is_bill: { type: "boolean" }, title: { type: "string" }, amount: { type: "string" }, due: { type: "string" }, person: { type: "string" } }, required: ["is_bill", "title", "amount", "due", "person"] },
+    "read_paper",
+    "Record what the paper holds.",
+    {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["bill", "medicines", "other"] },
+        title: { type: "string" },
+        amount: { type: "string" },
+        due: { type: "string" },
+        date: { type: "string" },
+        person: { type: "string" },
+        medicines: { type: "array", items: { type: "object", properties: { name: { type: "string" }, quantity: { type: "number" }, per_day: { type: "number" }, days: { type: "number" } }, required: ["name", "quantity", "per_day", "days"] } },
+      },
+      required: ["kind", "title", "amount", "due", "date", "person", "medicines"],
+    },
   );
-  if (!out.is_bill || typeof out.title !== "string" || !out.title.trim()) return null;
-  // An amount or a date that is not on the paper is dropped.
-  const digits = (x: string) => x.replace(/\D/g, "");
-  const flat = digits(words);
-  const printed = typeof out.amount === "string" && digits(out.amount).length > 0 && flat.includes(digits(out.amount.replace(/\.\d{1,2}\b/, "")));
-  // "Rs. 1,840.00" is shown as ₹1,840: the paise are kept only when there are some.
-  const amount = printed ? out.amount!.trim().replace(/\.00\b/, "").replace(/^(rs\.?|inr|₹)\s*/i, "₹").replace(/\s*\/-$/, "").slice(0, 24) : "";
-  const due = typeof out.due === "string" && parseYmd(out.due.trim()) ? out.due.trim() : "";
   const person = typeof out.person === "string" && out.person.trim() && grounded(out.person.trim(), caption) ? tidyName(out.person.trim()).slice(0, 40) : "";
-  return { title: tidyTitle(out.title).slice(0, 60), amount, due, person };
+  const dated = typeof out.date === "string" && parseYmd(out.date.trim()) ? out.date.trim() : "";
+  const flatWords = words.toLowerCase();
+
+  let bill: Bill | null = null;
+  if (out.kind === "bill" && typeof out.title === "string" && out.title.trim()) {
+    // An amount or a date that is not on the paper is dropped.
+    const digits = (x: string) => x.replace(/\D/g, "");
+    const flat = digits(words);
+    const printed = typeof out.amount === "string" && digits(out.amount).length > 0 && flat.includes(digits(out.amount.replace(/\.\d{1,2}\b/, "")));
+    // "Rs. 1,840.00" is shown as ₹1,840: the paise are kept only when there are some.
+    const amount = printed ? out.amount!.trim().replace(/\.00\b/, "").replace(/^(rs\.?|inr|₹)\s*/i, "₹").replace(/\s*\/-$/, "").slice(0, 24) : "";
+    const due = typeof out.due === "string" && parseYmd(out.due.trim()) ? out.due.trim() : "";
+    bill = { title: tidyTitle(out.title).slice(0, 60), amount, due, person };
+  }
+
+  // A medicine is kept only if its name is on the paper. How long it lasts is arithmetic, done here.
+  const medicines: Medicine[] = [];
+  if (out.kind === "medicines") {
+    for (const m of Array.isArray(out.medicines) ? out.medicines.slice(0, 8) : []) {
+      const name = typeof m?.name === "string" ? m.name.trim().replace(/^(tab|cap|tablet|capsule)s?\.?\s+/i, "").slice(0, 50) : "";
+      const first = name.split(/\s+/)[0]?.toLowerCase() ?? "";
+      if (first.length < 3 || !flatWords.includes(first)) continue;
+      const quantity = Number(m.quantity), perDay = Number(m.per_day), days = Number(m.days);
+      const lasts = days > 0 ? Math.floor(days) : quantity > 0 && perDay > 0 ? Math.floor(quantity / perDay) : 0;
+      medicines.push({ name, days: lasts > 0 && lasts <= 400 ? lasts : 0 });
+    }
+  }
+  return { bill, medicines, person, dated };
+}
+
+/** The bill on a photographed paper, or null when it is not one. */
+export async function readBill(env: Env, words: string, caption: string, nowMs: number, theirTz: string): Promise<Bill | null> {
+  return (await readPaper(env, words, caption, nowMs, theirTz)).bill;
+}
+
+/**
+ * Before a visit to the doctor: which of the things noted about the person the doctor should hear.
+ * The model answers with numbers only; the notes are shown in the words they were kept in.
+ */
+export async function forDoctor(env: Env, visit: string, notes: string[]): Promise<number[]> {
+  if (notes.length === 0) return [];
+  const out = await callTool<{ numbers?: unknown[] }>(
+    env,
+    [
+      "Someone is about to see a doctor. Below is what the visit is for, and numbered things that were noted about that person in the last few weeks.",
+      "Pick the ones a doctor should hear about: a symptom, pain, a fall, dizziness, a reaction to a medicine, sleep, appetite, weight, mood, a reading. At most three, the most important first.",
+      "Leave out anything that is not about their health, anything that says they are fine, and anything that only repeats what the visit is for.",
+      "Answer with the numbers only. An empty list if none qualifies.",
+    ].join("\n"),
+    `The visit: ${visit}\n${notes.map((n, i) => `${i + 1}. ${n}`).join("\n")}`,
+    "pick_for_doctor",
+    "Record which notes the doctor should hear.",
+    { type: "object", properties: { numbers: { type: "array", items: { type: "integer" } } }, required: ["numbers"] },
+  );
+  return [...new Set((Array.isArray(out.numbers) ? out.numbers : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= notes.length).map((n) => n - 1))].slice(0, 3);
 }
 
 export interface Outcome {

@@ -6,7 +6,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { type Env } from "./env";
 import { sameKin } from "./names";
-import { type News, type Bill, readMemo, readPhoto, readBill, askLater, pickFirst, inScriptOf, hasOwnScript, canSpeak, OverBudget, aboutToCall, answerQuestion, detectLanguage, extractFollowups, makeInformal, postponeTo, reviseFollowup, findTimeZone, LANGUAGES, readOutcome, speak, toLanguage, transcribe, worthCheckingIn, type Followup } from "./sarvam";
+import { type News, type Bill, type Medicine, readMemo, readPhoto, readPaper, forDoctor, askLater, pickFirst, inScriptOf, hasOwnScript, canSpeak, OverBudget, aboutToCall, answerQuestion, detectLanguage, extractFollowups, makeInformal, postponeTo, reviseFollowup, findTimeZone, LANGUAGES, readOutcome, speak, toLanguage, transcribe, worthCheckingIn, type Followup } from "./sarvam";
 import { answerCallback, clearButtons, downloadFile, editText, esc, sendText, sendVoice, typing, type Button, type TgMessage, type TgUpdate, sendFile, askForContact, sendAndHideKeyboard, setButtons } from "./telegram";
 import { googleLink, icsFile, type CalEvent } from "./calendar";
 import { fmtWhen } from "./when";
@@ -33,6 +33,8 @@ interface ThreadRow {
   gentle?: number | null;
   /** 'pay' or 'stock': asked about before its day. */
   kind?: string | null;
+  /** Someone else who is seeing to this for the person. The question goes to them. */
+  handler?: string | null;
   call_time: string | null;
   call_zone: string | null;
   created_at: number;
@@ -42,7 +44,8 @@ interface CheckinRow {
   id: number;
   thread_id: number;
   due_at: number;
-  label: PlannedCheckin["label"];
+  /** 'doctor' is the note sent the day before a doctor's visit. It asks nothing back. */
+  label: PlannedCheckin["label"] | "doctor";
   status: "pending" | "sent" | "acted" | "asked" | "done" | "skipped";
   followup_at: number | null;
   draft: string | null;
@@ -55,6 +58,7 @@ type Awaiting =
   | { kind: "from"; text: string; msg: number }
   | { kind: "name"; thread: number }
   | { kind: "bill"; bill: Bill; msg: number }
+  | { kind: "meds"; meds: Medicine[]; dated: string; msg: number }
   | { kind: "link"; person: string }
   | null;
 
@@ -87,7 +91,7 @@ export class ChatStore extends DurableObject<Env> {
     // Reminders whose thread is gone can never be sent; clear them out.
     // Notes with thread 0 stand on their own ("Thatha is fine") and are kept.
     for (const table of ["checkins", "items", "notes"]) this.sql.exec(`DELETE FROM ${table} WHERE thread_id != 0 AND thread_id NOT IN (SELECT id FROM threads)`);
-    for (const column of ["lang TEXT", "repeat TEXT", "title_own TEXT", "event_time TEXT", "call_time TEXT", "call_zone TEXT", "gentle INTEGER", "kind TEXT"]) {
+    for (const column of ["lang TEXT", "repeat TEXT", "title_own TEXT", "event_time TEXT", "call_time TEXT", "call_zone TEXT", "gentle INTEGER", "kind TEXT", "handler TEXT"]) {
       try {
         this.sql.exec(`ALTER TABLE threads ADD COLUMN ${column}`);
       } catch {
@@ -333,6 +337,16 @@ export class ChatStore extends DurableObject<Env> {
       // The Message button opens WhatsApp directly, so Kalaji cannot see it being tapped.
       // It asks how it went a few hours on, whichever way the person got in touch.
       const demo = this.thread(c.thread_id)?.demo;
+      // The note before a doctor's visit asks nothing back.
+      if (c.label === "doctor") {
+        this.sql.exec("UPDATE checkins SET status = 'done' WHERE id = ?", c.id);
+        try {
+          await this.sendDoctorNote(c);
+        } catch (err) {
+          console.log("doctor note failed", String(err));
+        }
+        continue;
+      }
       // With no question to ask, there is nothing to report back on either.
       const hasAsk = Boolean(this.one("SELECT id FROM items WHERE thread_id = ? AND kind = 'ask' LIMIT 1", c.thread_id));
       this.sql.exec("UPDATE checkins SET status = 'sent', followup_at = ? WHERE id = ?", hasAsk ? now + (demo ? 1.5 * MIN : 180 * MIN) : null, c.id);
@@ -379,6 +393,7 @@ export class ChatStore extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(Date.now());
       return;
     }
+    this.planDoctorNotes();
     const next = this.one<{ t: number | null }>(
       `SELECT MIN(t) AS t FROM (
          SELECT MIN(due_at) AS t FROM checkins WHERE status = 'pending'
@@ -460,6 +475,7 @@ export class ChatStore extends DurableObject<Env> {
     if (text === "/threads") return this.onThreads();
     if (text === "/people") return this.onPeople();
     if (text === "/week") return void (await this.sendDigest(true));
+    if (text === "/month") return this.sendMonth();
     if (text.startsWith("/brief")) return this.onBrief(text.replace(/^\/\w+\s*/, "").trim());
     if (text.startsWith("/city") || text.startsWith("/theircity")) return this.onCity(text);
     if (text.startsWith("/language")) return this.onLanguage(text.replace(/^\/\w+\s*/, "").trim());
@@ -541,10 +557,19 @@ export class ChatStore extends DurableObject<Env> {
       console.log("photo failed", String(err));
     }
     if (!words) return void (await this.say(esc(await this.own("cantRead")), undefined, msgId));
-    const bill = await readBill(this.env, words, caption, Date.now(), this.theirTz).catch((err) => {
+    const paper = await readPaper(this.env, words, caption, Date.now(), this.theirTz).catch((err) => {
       if (err instanceof OverBudget) throw err;
       return null;
     });
+    // A printed prescription or a pharmacy bill: each medicine and how long it lasts.
+    if (paper && !paper.bill && paper.medicines.length) {
+      if (!paper.person) {
+        this.set("awaiting", JSON.stringify({ kind: "meds", meds: paper.medicines, dated: paper.dated, msg: msgId }));
+        return void (await this.say(esc(await this.own("whoseMeds")), undefined, msgId));
+      }
+      return this.keepMedicines(this.whoIs(paper.person), paper.medicines, paper.dated, msgId);
+    }
+    const bill = paper?.bill ?? null;
     if (!bill) return void (await this.say(esc(await this.own("notBill")), undefined, msgId));
     if (!bill.due) return void (await this.say(esc(await this.own("billNoDay", { title: bill.title })), undefined, msgId));
     if (!bill.person) {
@@ -552,6 +577,49 @@ export class ChatStore extends DurableObject<Env> {
       return void (await this.say(esc(await this.own("whoseBill", { title: bill.title })), undefined, msgId));
     }
     return this.keepBill(bill, this.whoIs(bill.person), msgId);
+  }
+
+  /**
+   * Medicines from a printed prescription or a pharmacy bill. Each one is said back with the day it lasts until,
+   * counted from the date on the paper, and saved to be asked about three days before it runs out.
+   * One with no dose printed is listed and left: nothing is guessed.
+   */
+  private async keepMedicines(person: string, meds: Medicine[], dated: string, msgId: number): Promise<void> {
+    const today = ymd(localParts(Date.now(), this.theirTz));
+    // A paper from weeks ago is counted from its own date; one with no date, or an odd one, from today.
+    const from = dated && dated <= today && dated >= addDays(today, -90) ? dated : today;
+    const [title, noDose, over] = await Promise.all([this.own("medsTitle", { person }), this.own("medNoDose"), this.own("medOver")]);
+    const lines: string[] = [];
+    const spoken: string[] = [`${title}.`];
+    const list: Followup[] = [];
+    for (const m of meds) {
+      const out = m.days ? addDays(from, m.days) : "";
+      if (!out) lines.push(`• <b>${esc(m.name)}</b>: ${esc(noDose)}`);
+      else if (out <= today) lines.push(`• <b>${esc(m.name)}</b>: ${esc(over)}`);
+      else {
+        const until = await this.own("medUntil", { day: this.when(out, "label", this.lang, this.theirTz) });
+        lines.push(`• <b>${esc(m.name)}</b>: ${esc(until)}`);
+        spoken.push(`${m.name}: ${until}.`);
+        list.push({
+          person, relation: "family", title: m.name, event_date: out, date_phrase: "", ask: [`Have you got more ${m.name}?`], tell: [],
+          evidence: "", call_time: "", call_zone: "mine", repeat: "none", title_own: "", event_time: "", ask_own: "", kind: "stock",
+        });
+      }
+    }
+    await this.aloud(spoken.length > 1 ? spoken.join(" ") : "", `💊 <b>${esc(title)}</b>\n${lines.join("\n")}`, undefined, msgId);
+    if (list.length) await this.keepAll(list, [], msgId);
+  }
+
+  /** A message with its words spoken above it, when the language has a voice; the words alone otherwise. */
+  private async aloud(spoken: string, words: string, buttons?: Button[][], replyTo?: number | null): Promise<void> {
+    if (spoken && words.length < 1000 && canSpeak(this.lang)) {
+      try {
+        if (await sendVoice(this.env, this.chatId, await speak(this.env, spoken.slice(0, 600), this.lang), { caption: words, buttons })) return;
+      } catch (err) {
+        console.log("voice failed", String(err));
+      }
+    }
+    await this.say(words, buttons, replyTo ?? undefined);
   }
 
   private async keepBill(bill: Bill, person: string, msgId: number): Promise<void> {
@@ -609,6 +677,13 @@ export class ChatStore extends DurableObject<Env> {
     if (waiting?.kind === "from") {
       this.set("awaiting", null);
       return this.onMemo(passedNote(said.trim().slice(0, 60)) + waiting.text, waiting.msg, false);
+    }
+
+    // "Ajji" in answer to "Whose medicines are these?"
+    if (waiting?.kind === "meds") {
+      this.set("awaiting", null);
+      const name = said.trim().replace(/[.!?।]+$/, "");
+      if (name && name.length <= 30 && name.split(/\s+/).length <= 3) return this.keepMedicines(this.whoIs(name), waiting.meds, waiting.dated, waiting.msg);
     }
 
     // "Appa" in answer to "Whose bill is this?"
@@ -680,6 +755,10 @@ export class ChatStore extends DurableObject<Env> {
       "Putting a reminder off: tap Later, or reply to it with when, for example 'tomorrow evening'.",
       "Calls: Kalaji cannot make, join or record a call, and it never contacts your family.",
       "Bills and premiums: say when one is due ('Appa's electricity bill is due on the 5th of every month'), or send a photo of the bill with a caption saying whose it is. Kalaji says what it is, how much and by when, reminds you three days before and again on the day, and keeps asking until you say it is paid. From a photo it reads bills and payment notices only, and the photo is not kept.",
+      "A photo of a printed prescription or a pharmacy bill: Kalaji lists each medicine with the day it lasts until, counted from the date and dose printed on it, and reminds you three days before each one runs out. A medicine with no dose printed is listed and not counted. It never advises on a dose.",
+      "Someone else is taking care of it: say who ('Akka said she will pay Appa's premium', 'Chikkappa is taking Ajji to the eye hospital on Friday'). The matter stays under Appa or Ajji, and the question Kalaji gives you is for Akka or Chikkappa.",
+      "/month: what falls due at home from today to the end of the month, by person: bills, premiums, tablets running out, appointments. On the first Sunday of a month it is part of the weekly summary.",
+      "Before a doctor's visit: the day before, if you noted anything about that person's health in the last four weeks, Kalaji lists up to three of those notes as worth telling the doctor. With nothing noted, it sends nothing.",
       "Medicine running out: say how many are left and how often they are taken ('Ajji has ten BP tablets left, one every night'). Kalaji counts the days and reminds you three days before they run out. It does not remind anyone to take a dose.",
       "Long voice notes: up to five minutes for the owner of the bot, a minute and a half for a guest.",
       "What is kept: the text of what you say, never the audio.",
@@ -717,7 +796,7 @@ export class ChatStore extends DurableObject<Env> {
   /** Apply a spoken or typed correction to something just saved, and say what it is now. */
   private async revise(t: ThreadRow, correction: string, asked: boolean): Promise<boolean> {
     await typing(this.env, this.chatId);
-    const due = this.one<{ due_at: number }>("SELECT due_at FROM checkins WHERE thread_id = ? AND status = 'pending' ORDER BY due_at LIMIT 1", t.id);
+    const due = this.one<{ due_at: number }>("SELECT due_at FROM checkins WHERE thread_id = ? AND status = 'pending' AND label != 'doctor' ORDER BY due_at LIMIT 1", t.id);
     const { followup, tone, isCorrection, changed } = await reviseFollowup(this.env, this.asFollowup(t), correction, Date.now(), this.theirTz, this.homeTz, due && due.due_at > Date.now() ? due.due_at : null);
     // Unless they tapped Change, a remark that changes nothing is left alone.
     if (!asked && (!isCorrection || !changed)) return false;
@@ -880,7 +959,8 @@ export class ChatStore extends DurableObject<Env> {
     const lines = this.hasSentences()
       ? [esc(await this.own(plan.length > 1 && !f.kind ? "savedMore" : "saved", { person: f.person, title, when: this.when(plan[0].dueAt, "sentence") }))]
       : [esc(await this.own("savedMany")), `• <b>${esc(f.person)}</b>: ${esc(title)} · ${esc(this.when(plan[0].dueAt))}`];
-    if (f.told_by) lines.push(`↪ ${esc(await this.own("via", { who: f.told_by }))}`);
+    if (f.told_by && f.told_by !== f.handled_by) lines.push(`↪ ${esc(await this.own("via", { who: f.told_by }))}`);
+    if (f.handled_by) lines.push(`🤝 ${esc(await this.own("handlerNote", { who: f.handled_by }))}`);
     if (f.kind && date) lines.push(`⏳ ${esc(await this.own(f.kind === "pay" ? "payNote" : "stockNote", { day: this.when(date, "label", this.lang, this.theirTz) }))}`);
     if (date && f.date_phrase && weekdayContradicts(f.date_phrase, date)) lines.push(`⚠️ “${esc(f.date_phrase)}” → ${esc(this.when(date, "label", this.lang, this.theirTz))}?`);
     if ((f.repeat ?? "none") !== "none") lines.push(`🔁 ${esc(await this.own(f.repeat === "yearly" ? "everyYear" : f.repeat === "monthly" ? "everyMonth" : "everyWeek"))}`);
@@ -900,7 +980,7 @@ export class ChatStore extends DurableObject<Env> {
       person: t.person, relation: t.relation, title: t.title, event_date: t.event_date ?? "", date_phrase: "",
       ask: items.filter((i) => i.kind === "ask").map((i) => i.text), tell: items.filter((i) => i.kind === "tell").map((i) => i.text),
       evidence: "", call_time: t.call_time ?? "", call_zone: t.call_zone === "theirs" ? "theirs" : "mine", repeat: (t.repeat as Followup["repeat"]) ?? "none", title_own: t.title_own ?? "", event_time: t.event_time ?? "",
-      ask_own: items.find((i) => i.kind === "ask_own")?.text ?? "", kind: kindOf(t),
+      ask_own: items.find((i) => i.kind === "ask_own")?.text ?? "", kind: kindOf(t), handled_by: t.handler ?? undefined,
     };
   }
 
@@ -1022,7 +1102,7 @@ export class ChatStore extends DurableObject<Env> {
     if (action === "call" && c.status === "sent") {
       this.sql.exec("UPDATE checkins SET status = 'acted', followup_at = ? WHERE id = ?", now + (t.demo ? 0.5 * MIN : 25 * MIN), id);
       await clearButtons(this.env, this.chatId, msg.message_id);
-      await this.sayWithChat(esc(await this.own("callReply", { person: t.person }, this.langOf(t))), t.demo ? undefined : await this.chatButton(t.person));
+      await this.sayWithChat(esc(await this.own("callReply", { person: t.handler || t.person }, this.langOf(t))), t.demo ? undefined : await this.chatButton(t.handler || t.person));
     } else if (action === "later" && c.status === "sent") {
       const at = now + (t.demo ? 1 : 3 * 60) * MIN;
       this.sql.exec("UPDATE checkins SET status = 'pending', due_at = ?, followup_at = NULL WHERE id = ?", at, id);
@@ -1077,6 +1157,7 @@ export class ChatStore extends DurableObject<Env> {
     for (const p of plan) this.sql.exec("INSERT INTO checkins (thread_id, due_at, label) VALUES (?, ?, ?)", id, p.dueAt, p.label);
     if (f.gentle) this.sql.exec("UPDATE threads SET gentle = 1 WHERE id = ?", id);
     if (f.kind && date) this.sql.exec("UPDATE threads SET kind = ? WHERE id = ?", f.kind, id);
+    if (f.handled_by) this.sql.exec("UPDATE threads SET handler = ? WHERE id = ?", f.handled_by, id);
     // Second-hand news is kept as second-hand: the briefing then shows who it came from, apart from what the person said themselves.
     if (!demo && f.told_by) this.sql.exec("INSERT INTO notes (thread_id, person, text, at) VALUES (?, ?, ?, ?)", id, f.person, `${f.title} (${f.told_by})`, now);
     return id;
@@ -1110,7 +1191,7 @@ export class ChatStore extends DurableObject<Env> {
       person: t.person, relation: t.relation, title: t.title, event_date: date, date_phrase: "",
       ask: items.filter((i) => i.kind === "ask").map((i) => i.text), tell: items.filter((i) => i.kind === "tell").map((i) => i.text),
       evidence: "", call_time: "", call_zone: "mine", repeat: t.repeat as Followup["repeat"],
-      title_own: t.title_own ?? "", ask_own: items.find((i) => i.kind === "ask_own")?.text ?? "", kind: kindOf(t),
+      title_own: t.title_own ?? "", ask_own: items.find((i) => i.kind === "ask_own")?.text ?? "", kind: kindOf(t), handled_by: t.handler ?? undefined,
     };
     this.saveThread(f, t.memo_msg, this.plan(f, now, true), now, false);
   }
@@ -1142,7 +1223,7 @@ export class ChatStore extends DurableObject<Env> {
 
   /** "1 of 3 check-ins done. Next: Fri 1 Jan, 12:15." Closes the thread when nothing is left. */
   private progress(t: ThreadRow): Promise<string> {
-    const all = this.rows<CheckinRow>("SELECT * FROM checkins WHERE thread_id = ? ORDER BY due_at", t.id);
+    const all = this.rows<CheckinRow>("SELECT * FROM checkins WHERE thread_id = ? AND label != 'doctor' ORDER BY due_at", t.id);
     const next = all.find((c) => c.status === "pending");
     if (!next && !all.some((c) => ["sent", "acted", "asked"].includes(c.status))) {
       this.closeThread(t.id);
@@ -1186,7 +1267,7 @@ export class ChatStore extends DurableObject<Env> {
     const open = this.rows<ThreadRow>("SELECT * FROM threads WHERE status = 'open' ORDER BY id");
     if (open.length === 0) return void (await this.say("Nothing on my list right now. Send a voice note whenever someone is on your mind."));
     const lines = open.map((t) => {
-      const all = this.rows<CheckinRow>("SELECT * FROM checkins WHERE thread_id = ? ORDER BY due_at", t.id);
+      const all = this.rows<CheckinRow>("SELECT * FROM checkins WHERE thread_id = ? AND label != 'doctor' ORDER BY due_at", t.id);
       const done = all.filter((c) => c.status === "done").length;
       const next = all.find((c) => c.status === "pending");
       const unanswered = all.filter((c) => c.status === "sent").length;
@@ -1346,7 +1427,7 @@ export class ChatStore extends DurableObject<Env> {
       return { ...base, startAt: zonedToUtc(d.y, d.m, d.d, Number(hm[1]), Number(hm[2]), tz) };
     }
     if (d) return { ...base, date: t.event_date! };
-    const next = this.one<{ t: number | null }>("SELECT MIN(due_at) AS t FROM checkins WHERE thread_id = ? AND status = 'pending'", t.id)?.t;
+    const next = this.one<{ t: number | null }>("SELECT MIN(due_at) AS t FROM checkins WHERE thread_id = ? AND status = 'pending' AND label != 'doctor'", t.id)?.t;
     return next ? { ...base, startAt: next, minutes: 15 } : null;
   }
 
@@ -1401,7 +1482,7 @@ export class ChatStore extends DurableObject<Env> {
     const blocks: string[] = [];
     for (const name of names) {
       const open = threads.filter((t) => t.person === name && t.status === "open");
-      const next = this.one<{ t: number | null }>("SELECT MIN(c.due_at) AS t FROM checkins c JOIN threads th ON th.id = c.thread_id WHERE th.person = ? AND th.demo = 0 AND c.status = 'pending'", name)?.t;
+      const next = this.one<{ t: number | null }>("SELECT MIN(c.due_at) AS t FROM checkins c JOIN threads th ON th.id = c.thread_id WHERE th.person = ? AND th.demo = 0 AND c.status = 'pending' AND c.label != 'doctor'", name)?.t;
       const last = this.one<{ text: string; at: number }>("SELECT text, at FROM notes WHERE person = ? ORDER BY at DESC LIMIT 1", name);
       const lines = [`<b>${esc(name)}</b>`];
       if (open.length) lines.push((await Promise.all(open.map((t) => this.titleOf(t)))).map(esc).join(" · "));
@@ -1414,19 +1495,98 @@ export class ChatStore extends DurableObject<Env> {
   }
 
   /** Sunday morning: who you heard about, what is coming, and who has gone quiet. Says nothing if there is nothing to say. */
+  /**
+   * What falls due at home from today to the end of the month, by person: bills, premiums, tablets running out,
+   * appointments. In the last ten days of a month the next month is taken in too.
+   */
+  private monthItems(now: number): ThreadRow[] {
+    const today = ymd(localParts(now, this.theirTz));
+    const d = parseYmd(today)!;
+    const lastOf = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+    const end = this.monthSpills(now) ? (d.m === 12 ? lastOf(d.y + 1, 1) : lastOf(d.y, d.m + 1)) : lastOf(d.y, d.m);
+    return this.rows<ThreadRow>("SELECT * FROM threads WHERE demo = 0 AND status = 'open' AND event_date >= ? AND event_date <= ? ORDER BY event_date, id LIMIT 24", today, end);
+  }
+
+  /** In the last ten days of a month, "this month" would be short: the window runs to the end of the next one. */
+  private monthSpills(now: number): boolean {
+    return parseYmd(ymd(localParts(now, this.theirTz)))!.d > 21;
+  }
+
+  /** The month's lines for the message and for the voice: one line per person, their matters in order of day. */
+  private async monthLines(items: ThreadRow[]): Promise<{ lines: string[]; spoken: string }> {
+    const people = [...new Set(items.map((t) => t.person))];
+    const titles = new Map<number, string>();
+    for (const t of items) titles.set(t.id, await this.titleOf(t));
+    const of = (p: string) => items.filter((t) => t.person === p);
+    return {
+      lines: people.map((p) => `• <b>${esc(p)}</b>: ${of(p).map((t) => `${esc(titles.get(t.id)!)} (${esc(this.when(t.event_date!, "label", this.lang, this.theirTz))})`).join(" · ")}`),
+      spoken: people.map((p) => `${p}: ${of(p).map((t) => titles.get(t.id)!).join(", ")}`).join(". "),
+    };
+  }
+
+  private async sendMonth(): Promise<void> {
+    const items = this.monthItems(Date.now());
+    if (items.length === 0) return void (await this.say(esc(await this.own("monthNone"))));
+    const [title, m] = await Promise.all([this.own(this.monthSpills(Date.now()) ? "monthAhead" : "monthTitle"), this.monthLines(items)]);
+    await this.aloud(`${title}. ${m.spoken}.`, `<b>🏠 ${esc(title)}</b>\n${m.lines.join("\n")}`);
+  }
+
+  /**
+   * The day before a doctor's visit, when something was noted about that person in the weeks before it,
+   * a note is planned. It is only planned once there is something to say, and never for a visit tomorrow or today.
+   */
+  private planDoctorNotes(): void {
+    const now = Date.now();
+    const from = addDays(ymd(localParts(now, this.theirTz)), 2);
+    for (const t of this.rows<ThreadRow>("SELECT * FROM threads WHERE demo = 0 AND status = 'open' AND kind IS NULL AND event_date >= ? AND id NOT IN (SELECT thread_id FROM checkins WHERE label = 'doctor')", from)) {
+      if (!DOCTOR.test(t.title)) continue;
+      if (this.notedAbout(t, now).length === 0) continue;
+      const at = slotFor(addDays(t.event_date!, -1), this.zones);
+      if (at > now) this.sql.exec("INSERT INTO checkins (thread_id, due_at, label) VALUES (?, ?, 'doctor')", t.id, at);
+    }
+  }
+
+  /** What was kept about a person in the four weeks before a visit, apart from the visit itself: notes, and the other matters by name. */
+  private notedAbout(t: ThreadRow, now: number): string[] {
+    const since = now - 28 * 24 * 60 * MIN;
+    const notes = this.rows<{ text: string }>("SELECT text FROM notes WHERE person = ? COLLATE NOCASE AND thread_id != ? AND at > ? ORDER BY at DESC LIMIT 6", t.person, t.id, since).map((n) => n.text);
+    const matters = this.rows<{ title: string; title_own: string | null }>("SELECT title, title_own FROM threads WHERE demo = 0 AND person = ? COLLATE NOCASE AND id != ? AND kind IS NULL AND created_at > ? ORDER BY id DESC LIMIT 6", t.person, t.id, since).filter((m) => !DOCTOR.test(m.title)).map((m) => m.title_own || m.title);
+    return [...new Set([...notes, ...matters])].slice(0, 10);
+  }
+
+  /** What to tell the doctor: the notes about the person a model picked as worth raising, in the words they were kept in. */
+  private async sendDoctorNote(c: CheckinRow): Promise<void> {
+    const t = this.thread(c.thread_id);
+    if (!t || t.status !== "open" || t.demo) return;
+    const notes = this.notedAbout(t, Date.now());
+    const picked = (await forDoctor(this.env, t.title, notes)).map((i) => notes[i].slice(0, 160));
+    if (picked.length === 0) return;
+    const lang = this.langOf(t);
+    const tomorrow = t.event_date === addDays(ymd(localParts(Date.now(), this.theirTz)), 1);
+    const [opening, heading] = await Promise.all([
+      this.own(tomorrow ? "docTomorrow" : "openSoon", { person: t.person, title: lang === "kn-IN" ? await this.titleOf(t, lang) : t.title }, lang),
+      this.own("docTell", {}, lang),
+    ]);
+    const words = [`<b>🩺 ${esc(opening)}</b>`, esc(heading), ...picked.map((n) => `• ${esc(n)}`)].join("\n");
+    await this.aloud(`${opening} ${heading} ${picked.join(". ")}.`, words, await this.chatButton(t.handler || t.person), t.memo_msg);
+  }
+
   private async sendDigest(asked = false): Promise<void> {
     const now = Date.now();
     const week = 7 * 24 * 60 * MIN;
     const heard = this.rows<{ person: string; text: string }>("SELECT person, text FROM notes WHERE at > ? ORDER BY at DESC LIMIT 6", now - week);
     const coming = this.rows<{ person: string; title: string; title_own: string | null; lang: string | null; due_at: number }>(
-      "SELECT th.person, th.title, th.title_own, th.lang, MIN(c.due_at) AS due_at FROM checkins c JOIN threads th ON th.id = c.thread_id WHERE th.demo = 0 AND th.status = 'open' AND c.status = 'pending' AND c.due_at < ? GROUP BY th.id ORDER BY due_at LIMIT 6",
+      "SELECT th.person, th.title, th.title_own, th.lang, MIN(c.due_at) AS due_at FROM checkins c JOIN threads th ON th.id = c.thread_id WHERE th.demo = 0 AND th.status = 'open' AND c.status = 'pending' AND c.label != 'doctor' AND c.due_at < ? GROUP BY th.id ORDER BY due_at LIMIT 6",
       now + week,
     );
     const seen = this.rows<{ person: string; at: number }>(
       "SELECT person, MAX(at) AS at FROM (SELECT person, created_at AS at FROM threads WHERE demo = 0 UNION ALL SELECT person, at FROM notes) GROUP BY person",
     );
     const quiet = seen.filter((p) => p.at < now - 3 * week && !coming.some((c) => c.person === p.person)).map((p) => p.person).slice(0, 5);
-    if (!heard.length && !coming.length && !quiet.length) {
+    // On the first Sunday of a month the summary also says what falls due at home this month.
+    const month = !asked && parseYmd(ymd(localParts(now, this.homeTz)))!.d <= 7 ? this.monthItems(now) : [];
+    const monthly = month.length ? await this.monthLines(month) : null;
+    if (!heard.length && !coming.length && !quiet.length && !monthly) {
       if (asked) await this.say(esc(await this.own("weekNone")));
       return;
     }
@@ -1455,6 +1615,8 @@ export class ChatStore extends DurableObject<Env> {
       return this.one<{ title: string }>("SELECT title FROM threads WHERE demo = 0 AND person = ? COLLATE NOCASE ORDER BY id DESC LIMIT 1", person)?.title ?? "";
     };
     if (quiet.length) lines.push("", `<b>${esc(hQuiet)}</b>`, ...quiet.map((p) => (lastHeard(p) ? `• ${esc(p)}: ${esc(lastHeard(p).slice(0, 140))}` : `• ${esc(p)}`)));
+    const hMonth = monthly ? await this.own("monthTitle") : "";
+    if (monthly) lines.push("", `<b>🏠 ${esc(hMonth)}</b>`, ...monthly.lines);
     const words = lines.join("\n");
 
     // The voice says the same headings with names and matters only: no dates, so no digits.
@@ -1463,6 +1625,7 @@ export class ChatStore extends DurableObject<Env> {
       heard.length ? `${hHeard}: ${[...new Set(heard.map((n) => n.person))].join(", ")}` : "",
       coming.length ? `${hComing}: ${coming.map((c, i) => `${c.person}, ${titles[i]}`).join("; ")}` : "",
       quiet.length ? `${hQuiet}: ${quiet.join(", ")}` : "",
+      monthly ? `${hMonth}. ${monthly.spoken}` : "",
     ].filter(Boolean).join(". ").slice(0, 600) + ".";
     if (spoken && words.length < 1000) {
       try {
@@ -1501,19 +1664,22 @@ export class ChatStore extends DurableObject<Env> {
       this.questionOf(t, lang),
       ...tells.slice(0, 2).map((x) => this.loc(x, lang)),
     ]);
-    const draft = question ? `${t.person}, ${afterName(question)}` : "";
+    const to = t.handler || t.person;
+    const handled = t.handler ? await this.own("handledBy", { who: t.handler }, lang) : "";
+    const draft = question ? `${to}, ${afterName(question)}` : "";
     this.sql.exec("UPDATE checkins SET draft = ? WHERE id = ?", draft, c.id);
-    const spoken = [openingOwn, question, ...tellsOwn].filter(Boolean).join(" ");
+    const spoken = [openingOwn, handled, question, ...tellsOwn].filter(Boolean).join(" ");
 
     const [calling, send, later, skip] = await Promise.all([this.own("calling", {}, lang), this.own("send", {}, lang), this.own("later", {}, lang), this.own("skip", {}, lang)]);
     const lines = [`<b>${esc(openingOwn)}</b>`];
+    if (handled) lines.push(esc(handled));
     if (draft) lines.push(`<blockquote>${esc(draft)}</blockquote>`);
     for (const x of tellsOwn) lines.push(`• ${esc(x)}`);
     const words = lines.join("\n");
 
     const row1: Button[] = [{ text: `📞 ${calling}`, callback_data: `call:${c.id}` }];
     // With the person's number linked, the message opens in their own WhatsApp chat; without it, WhatsApp asks whom to send it to.
-    const wa = this.byPerson<{ person: string; phone: string }>("phones", t.person)?.phone ?? "";
+    const wa = this.byPerson<{ person: string; phone: string }>("phones", to)?.phone ?? "";
     if (draft) row1.push({ text: `💬 ${send}`, url: `https://wa.me/${t.demo ? "" : wa}?text=${encodeURIComponent(draft)}` });
     const buttons = [row1, [{ text: later, callback_data: `later:${c.id}` }, { text: skip, callback_data: `skip:${c.id}` }]];
 
@@ -1578,7 +1744,7 @@ export class ChatStore extends DurableObject<Env> {
     // Not asked yet, or no answer yet: the next reminder stands.
     if (out.waiting) {
       // A bill not yet paid, or tablets not yet bought, with no reminder left: asked about once more, two days on.
-      if (kind && !this.one("SELECT id FROM checkins WHERE thread_id = ? AND status = 'pending'", t.id)) {
+      if (kind && !this.one("SELECT id FROM checkins WHERE thread_id = ? AND status = 'pending' AND label != 'doctor'", t.id)) {
         this.sql.exec("INSERT INTO checkins (thread_id, due_at, label) VALUES (?, ?, 'next call')", t.id, slotFor(addDays(ymd(localParts(Date.now(), this.homeTz)), 2), this.zones));
       }
       await this.say(esc(await this.progress(t)), undefined, msgId);
@@ -1783,9 +1949,21 @@ const PHRASES = {
   stockOut: { en: (v) => `${v.person}'s ${v.title} may have run out.` },
   payNote: { en: (v) => `Due ${v.day}. I'll ask before then, and again on the day.` },
   stockNote: { en: (v) => `That lasts until about ${v.day}. I'll ask before it runs out.` },
+  handledBy: { en: (v) => `${v.who} is taking care of it.` },
+  handlerNote: { en: (v) => `${v.who} is taking care of it, so the question will be for ${v.who}.` },
+  monthTitle: { en: () => "This month at home" },
+  monthAhead: { en: () => "The month ahead at home" },
+  monthNone: { en: () => "Nothing falls due at home this month that I know of." },
+  docTomorrow: { en: (v) => `${v.person}'s ${v.title} is tomorrow.` },
+  docTell: { en: () => "Worth telling the doctor, from what you noted:" },
+  whoseMeds: { en: () => "Whose medicines are these?" },
+  medsTitle: { en: (v) => `${v.person}'s medicines, as printed` },
+  medUntil: { en: (v) => `lasts until about ${v.day}` },
+  medNoDose: { en: () => "no dose printed, so I can't count the days" },
+  medOver: { en: () => "should have finished by now" },
   asPhoto: { en: () => "Please send that as a photo, not as a file." },
   cantRead: { en: () => "I couldn't read any words in that picture. Could you send a clearer one?" },
-  notBill: { en: () => "From a photo I only read bills and payment notices. Tell me about this one in a voice note." },
+  notBill: { en: () => "From a photo I only read bills and medicine lists. Tell me about this one in a voice note." },
   billNoDay: { en: (v) => `That looks like a ${v.title}, but I can't find the day it is due. Tell me the day and I'll remind you.` },
   whoseBill: { en: (v) => `Whose ${v.title} is this?` },
   billIs: { en: (v) => `${v.person}'s ${v.title} is ${v.amount}, due ${v.day}.` },
@@ -1836,6 +2014,9 @@ function afterName(question: string): string {
   return /^(How|Has|Have|Had|Did|Do|Does|Is|Are|Was|Were|What|When|Where|Which|Who|Why|Will|Would|Can|Could|Should|Any)\s/.test(question) ? question[0].toLowerCase() + question.slice(1) : question;
 }
 
+/** A matter that is a visit to a doctor: the day before it, what was noted about the person is worth saying to them. */
+const DOCTOR = /doctor|check-?up|appointment|hospital|clinic|consultation|scan|cardiolog|ortho|physio|dentist|eye test|review visit|specialist/i;
+
 function kindOf(t: { kind?: string | null }): Followup["kind"] {
   return t.kind === "pay" || t.kind === "stock" ? t.kind : undefined;
 }
@@ -1859,6 +2040,9 @@ function help(owner: boolean): string {
     "🌱 Good news counts: “Thatha has started a garden” gets one question a week later.",
     "💊 “Ajji has ten BP tablets left, one every night”: I count the days and ask before they run out.",
     "🧾 A bill or a premium: tell me when it is due, or send a photo of the bill. I ask three days before, and on the day.",
+    "📷 A photo of a printed prescription or a pharmacy bill: I list the medicines and ask before each one runs out.",
+    "🤝 “Akka said she'll pay Appa's premium”: the question I give you is for Akka.",
+    "🩺 The day before a doctor's visit: what you noted about them these weeks that the doctor should hear.",
     "🤫 “Akka said Appa skipped his check-up” is kept under Appa. The question won't mention Akka.",
     "",
     "<b>What I do</b>",
@@ -1879,6 +2063,7 @@ function help(owner: boolean): string {
     "/people · everyone I'm keeping track of",
     "/threads · what is still open",
     "/week · this week at a glance",
+    "/month · what falls due at home this month",
     "/brief Amma · the same as “calling Amma”",
     "/link Amma · a Telegram or WhatsApp button on Amma's reminders",
     "/unlink Amma · take it off again",

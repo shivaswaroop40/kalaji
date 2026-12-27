@@ -96,3 +96,85 @@ it("H6 a photo with no caption: Kalaji asks whose bill it is", async () => {
   expect(out).toMatch(/Got it\. Amma: electricity bill/);
   expect(out).not.toMatch(/Narayana/);
 });
+
+it("H7 someone else is taking care of it: the question is for them", async () => {
+  const s = new Stage("H7 who is handling it", START);
+  await s.claim();
+  await s.user("/language english");
+  await s.user("Akka said she will pay Appa's health insurance premium, it is due on 15 January");
+  await s.user("Chikkappa is taking Ajji to the eye hospital on Friday");
+  // Friday: Ajji's visit. Then the Sundays, and the premium three days before it is due.
+  for (let i = 0; i < 10; i++) await s.wait();
+  const out = s.finish();
+  console.log(out);
+  expect(out).toMatch(/Appa: health insurance premium/);
+  expect(out).toContain("Akka is taking care of it, so the question will be for Akka");
+  expect(out).toMatch(/> Akka, [^\n]*Appa's[^\n]*premium[^\n]*\?/i);
+  expect(out).toMatch(/> Chikkappa, [^\n]*Ajji's[^\n]*\?/i);
+  // The matter stays Appa's and Ajji's: nobody is asked about Akka or Chikkappa.
+  expect(out).not.toMatch(/Got it\. (Akka|Chikkappa):/);
+});
+
+it("H8 a photo of a printed prescription: each medicine, and a question before it runs out", async () => {
+  const s = new Stage("H8 a prescription", START);
+  await s.claim();
+  await s.user("/language english");
+  await s.photo("prescription.jpg", "Ajji's medicines");
+  await s.user("/people");
+  // The 15-day one runs out on 4 January: asked about three days before.
+  await s.wait();
+  const out = s.finish();
+  console.log(out);
+  expect(out).toContain("Ajji's medicines, as printed");
+  // Dated 20 December: thirty days last until 19 January, fifteen until 4 January.
+  expect(out).toMatch(/Telvas 40 mg[^\n]*19 Jan/);
+  expect(out).toMatch(/Glynorm 500 mg[^\n]*19 Jan/);
+  expect(out).toMatch(/Calcirose 500 mg[^\n]*4 Jan/);
+  expect(out).toMatch(/Fri 1 Jan[\s\S]*Ajji's Calcirose 500 mg will run out in a few days/);
+  // The patient's printed name and the doctor's are not people Kalaji keeps.
+  expect(out).not.toMatch(/Got it[^\n]*(Lalitha|Meera|Kulkarni)/);
+});
+
+it("H9 /month: what falls due at home, by person", async () => {
+  const s = new Stage("H9 the month at home", "2027-01-02T12:00:00+01:00");
+  await s.claim();
+  await s.user("/language english");
+  await s.user("/month");
+  await s.user("Appa's electricity bill is due on the 5th of every month");
+  await s.user("Amma's health insurance premium has to be paid by 15 January");
+  await s.user("Ajji has twenty BP tablets left, she takes one every night");
+  await s.user("Amma has an eye check-up on 20 January");
+  await s.user("Thatha's birthday is on 3 March");
+  await s.user("/month");
+  // Sunday 3 January is the first Sunday of the month: the weekly summary carries the month too.
+  await s.wait();
+  const out = s.finish();
+  console.log(out);
+  expect(out).toContain("Nothing falls due at home this month");
+  const month = out.slice(out.lastIndexOf("**You:** /month"));
+  expect(month).toMatch(/This month at home/);
+  expect(month).toMatch(/Appa[^\n]*electricity bill \((Tuesday|5 Jan)\)/);
+  expect(month).toMatch(/Amma[^\n]*health insurance premium \(15 Jan\)[^\n]*eye check-up \(20 Jan\)/);
+  expect(month).toMatch(/Ajji[^\n]*BP tablets \(22 Jan\)/);
+  // March is not this month.
+  expect(month.slice(0, month.indexOf("Sun 3 Jan"))).not.toMatch(/Thatha/);
+  expect(out).toMatch(/Sun 3 Jan[\s\S]*Your week[\s\S]*This month at home/);
+});
+
+it("H10 the day before a doctor's visit: what was noted that the doctor should hear", async () => {
+  const s = new Stage("H10 before the doctor", START);
+  await s.claim();
+  await s.user("/language english");
+  await s.user("Amma said her knee hurts when she climbs the stairs");
+  await s.user("Amma went to the temple with her friends yesterday");
+  await s.user("Amma has a doctor's appointment on 5 January");
+  // The knee and the temple get their own questions first; then Sunday, the note on the 4th, and the day itself.
+  for (let i = 0; i < 9; i++) await s.wait();
+  const out = s.finish();
+  console.log(out);
+  expect(out).toMatch(/Mon 4 Jan[\s\S]*Amma's doctor('s)? appointment is tomorrow/);
+  expect(out).toContain("Worth telling the doctor, from what you noted:");
+  const note = out.slice(out.indexOf("Worth telling the doctor"), out.indexOf("Tue 5 Jan"));
+  expect(note).toMatch(/knee/i);
+  expect(note).not.toMatch(/temple/i);
+});
