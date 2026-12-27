@@ -37,6 +37,8 @@ It is a Telegram bot, and it is not on the call: it does not make, join or recor
 | Mention good news: "Thatha has started a garden" | One question, a week later. |
 | Say who told you: "Akka said Appa skipped his check-up" | Kept under Appa. The question for Appa does not mention Akka. |
 | Answer with something new: "the doctor changed her tablets" | One question about the tablets a week later, and no more. |
+| Say "Ajji has ten BP tablets left, one every night" | Counts the days and asks three days before they run out: "Have you got the next strip?" |
+| Say when a bill or a premium is due, or send a photo of the bill | Says what it is, how much and by when. Asks three days before, and again on the day, until you say it is paid. |
 | Wait for Sunday | The week, spoken: the one thing to ask about first, and who has gone quiet. |
 
 The [demo](https://kalaji.dev/demo) replays real runs of the bot with an invented family, in the bot's own words and voice. Kannada, Hindi, Tamil, Telugu and Malayalam follow one voice note from start to finish. [English](https://kalaji.dev/demo?lang=en) shows the last four rows of this table.
@@ -62,7 +64,7 @@ A bot cannot place a call, and no link can start a WhatsApp call, so the buttons
 
 ## Sarvam models
 
-Eight Sarvam products, one job each.
+Nine Sarvam products, one job each.
 
 | Product | Job |
 |---|---|
@@ -72,6 +74,7 @@ Eight Sarvam products, one job each.
 | `mayura:v1`, `sarvam-translate:v1` | Put the question into the language you spoke. |
 | `bulbul:v3` | Speaks the reminder, the briefing and the weekly summary. |
 | Dictate | Writes out a long voice note in one piece. |
+| Document AI | Reads a photo of a bill: what is to be paid, how much, by when. |
 | Token Factory (`gemma4`) | Steps in when Sarvam 105B does not answer. |
 | Managed Agents | On Sunday, picks the one thing to ask about first. It is never given a name. |
 
@@ -87,6 +90,7 @@ Eight Sarvam products, one job each.
 | `sarvam-translate:v1` | Does the same for the twelve languages Mayura does not cover. |
 | `bulbul:v3` | Speaks the reminder, the briefing and the weekly summary. |
 | Dictate (`dictate-v1`) | Writes out a voice note longer than half a minute in one piece. Saaras takes thirty seconds at a time, so a long note used to be cut mid-sentence. |
+| Document AI | Reads the words on a photo of a bill or a payment notice. Sarvam 105B then picks out what is to be paid, the amount and the last day. An amount that is not printed on the paper is dropped, and the name printed on the bill is never taken as the person: that comes from your caption, or Kalaji asks. Anything that is not a bill is turned away. |
 | Token Factory (`gemma4`) | An open model on the same endpoint, asked when Sarvam 105B is unreachable or twice gives no answer, so a note is not lost to a bad minute. |
 | Managed Agents (the code side of Sarvam's Cowork agent platform) | An agent hosted by Sarvam, defined in `agent/AGENT.md` and `agent/agent.json`. On Sunday, when several things are open, it is asked which one to raise first. It gets the matters and their days, never a name, answers with a number, and its session is deleted straight after. |
 
@@ -97,13 +101,14 @@ Some things are done in code on purpose. Dates the model gets wrong are correcte
 ## Privacy
 
 - Kalaji does not make, join or record calls. It only gets what you send it in the chat.
-- It keeps text, never audio. `/forget` deletes all of it, and it messages nobody but you.
+- It keeps text, never audio and never a photo. `/forget` deletes all of it, and it messages nobody but you.
 - It is not end-to-end encrypted. Your words go to Sarvam and are kept on Cloudflare.
 
 <details>
 <summary><b>Privacy in full</b></summary>
 
 - The audio of a voice note is held in memory while it is transcribed and is never stored. A note longer than half a minute is handed to Sarvam Dictate as a job, and Kalaji deletes that job as soon as it has the text.
+- A photo of a bill goes to Sarvam Document AI to be read and is never stored. Kalaji keeps what the bill is, the amount and the due day.
 - What is stored is what Kalaji tells you it saved: a name, a matter, a date, a question, and what you said happened. It lives in the Durable Object of your chat. `/forget` deletes all of it.
 - Kalaji messages nobody but you. The WhatsApp button opens WhatsApp on your phone with a draft; you send it.
 - A Telegram account or phone number you link to a person is stored with the rest and deleted by `/unlink` or `/forget`. It is used only to build that person's button.
@@ -187,7 +192,7 @@ Open `https://t.me/<your_bot>?start=<SETUP_CODE>`. The first chat to do this own
 
 `npm test` runs the tests. `npm run check` type-checks.
 
-`npm run rehearse` plays thirty-eight scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
+`npm run rehearse` plays forty-three scripted conversations through the real bot code and the real Sarvam models, with Telegram and Cloudflare stood in for, and writes each one out as a transcript in `rehearsal-out/`. It moves the clock forward itself, so a reminder due tomorrow arrives at once. It needs `.dev.vars` and spends API credits.
 
 Settings are in `wrangler.toml`: your time zone and theirs, the voice and its pace, the daily limits.
 
