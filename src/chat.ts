@@ -6,7 +6,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { type Env } from "./env";
 import { sameKin } from "./names";
-import { type News, readMemo, askLater, pickFirst, inScriptOf, hasOwnScript, canSpeak, OverBudget, aboutToCall, answerQuestion, detectLanguage, extractFollowups, makeInformal, postponeTo, reviseFollowup, findTimeZone, LANGUAGES, readOutcome, speak, toLanguage, transcribe, worthCheckingIn, type Followup } from "./sarvam";
+import { type News, type Bill, readMemo, readPhoto, readBill, askLater, pickFirst, inScriptOf, hasOwnScript, canSpeak, OverBudget, aboutToCall, answerQuestion, detectLanguage, extractFollowups, makeInformal, postponeTo, reviseFollowup, findTimeZone, LANGUAGES, readOutcome, speak, toLanguage, transcribe, worthCheckingIn, type Followup } from "./sarvam";
 import { answerCallback, clearButtons, downloadFile, editText, esc, sendText, sendVoice, typing, type Button, type TgMessage, type TgUpdate, sendFile, askForContact, sendAndHideKeyboard, setButtons } from "./telegram";
 import { googleLink, icsFile, type CalEvent } from "./calendar";
 import { fmtWhen } from "./when";
@@ -31,6 +31,8 @@ interface ThreadRow {
   event_time: string | null;
   /** 1 for a question asked once, a week on (a good thing, or what an answer set going). Nothing is chained onto it. */
   gentle?: number | null;
+  /** 'pay' or 'stock': asked about before its day. */
+  kind?: string | null;
   call_time: string | null;
   call_zone: string | null;
   created_at: number;
@@ -52,6 +54,7 @@ type Awaiting =
   | { kind: "fix"; thread: number }
   | { kind: "from"; text: string; msg: number }
   | { kind: "name"; thread: number }
+  | { kind: "bill"; bill: Bill; msg: number }
   | { kind: "link"; person: string }
   | null;
 
@@ -84,7 +87,7 @@ export class ChatStore extends DurableObject<Env> {
     // Reminders whose thread is gone can never be sent; clear them out.
     // Notes with thread 0 stand on their own ("Thatha is fine") and are kept.
     for (const table of ["checkins", "items", "notes"]) this.sql.exec(`DELETE FROM ${table} WHERE thread_id != 0 AND thread_id NOT IN (SELECT id FROM threads)`);
-    for (const column of ["lang TEXT", "repeat TEXT", "title_own TEXT", "event_time TEXT", "call_time TEXT", "call_zone TEXT", "gentle INTEGER"]) {
+    for (const column of ["lang TEXT", "repeat TEXT", "title_own TEXT", "event_time TEXT", "call_time TEXT", "call_zone TEXT", "gentle INTEGER", "kind TEXT"]) {
       try {
         this.sql.exec(`ALTER TABLE threads ADD COLUMN ${column}`);
       } catch {
@@ -468,6 +471,10 @@ export class ChatStore extends DurableObject<Env> {
     if (text === "/forget") return void (await this.say("Delete everything I hold about your people? This cannot be undone.", [[{ text: "Yes, delete everything", callback_data: "forget" }, { text: "Keep it", callback_data: "noop" }]]));
     if (text.startsWith("/")) return void (await this.say(help(this.isOwner)));
 
+    // A photo of a bill that someone at home sent you. Bills are the only thing read from a picture.
+    const picture = m.photo?.length ? m.photo[m.photo.length - 1] : m.document?.mime_type?.startsWith("image/") ? m.document : undefined;
+    if (picture) return this.onBillPhoto(picture, m.photo?.length ? "image/jpeg" : (m.document?.mime_type ?? ""), (m.caption ?? "").trim(), m.message_id);
+
     // A message passed on from someone else: forwarded inside Telegram, or an audio file shared from another app.
     const file = m.voice ?? m.audio ?? (m.document?.mime_type?.startsWith("audio/") ? { ...m.document, duration: 0 } : undefined);
     const passedOn = Boolean(m.forward_origin) || (!m.voice && Boolean(file));
@@ -517,6 +524,59 @@ export class ChatStore extends DurableObject<Env> {
     }
   }
 
+  /**
+   * A photo of a bill or a payment notice. Sarvam Document AI reads the words on it, and from those come what
+   * is to be paid, how much and by when. It is said aloud, saved as a payment, and asked about before it is due.
+   * The caption says whose it is; without one, Kalaji asks. The picture itself is never kept.
+   */
+  private async onBillPhoto(picture: { file_id: string; file_size?: number }, mime: string, caption: string, msgId: number): Promise<void> {
+    if ((mime !== "image/jpeg" && mime !== "image/png") || (picture.file_size ?? 0) > 5_000_000) return void (await this.say(esc(await this.own("asPhoto")), undefined, msgId));
+    if (!this.underDailyCap()) return void (await this.say("That is the limit for today. Try again tomorrow."));
+    await typing(this.env, this.chatId);
+    let words = "";
+    try {
+      words = await readPhoto(this.env, await downloadFile(this.env, picture.file_id), mime);
+    } catch (err) {
+      if (err instanceof OverBudget) throw err;
+      console.log("photo failed", String(err));
+    }
+    if (!words) return void (await this.say(esc(await this.own("cantRead")), undefined, msgId));
+    const bill = await readBill(this.env, words, caption, Date.now(), this.theirTz).catch((err) => {
+      if (err instanceof OverBudget) throw err;
+      return null;
+    });
+    if (!bill) return void (await this.say(esc(await this.own("notBill")), undefined, msgId));
+    if (!bill.due) return void (await this.say(esc(await this.own("billNoDay", { title: bill.title })), undefined, msgId));
+    if (!bill.person) {
+      this.set("awaiting", JSON.stringify({ kind: "bill", bill, msg: msgId }));
+      return void (await this.say(esc(await this.own("whoseBill", { title: bill.title })), undefined, msgId));
+    }
+    return this.keepBill(bill, this.whoIs(bill.person), msgId);
+  }
+
+  private async keepBill(bill: Bill, person: string, msgId: number): Promise<void> {
+    const day = this.when(bill.due, "label", this.lang, this.theirTz);
+    const said = await this.own(bill.amount ? "billIs" : "billIsNoSum", { person, title: bill.title, amount: bill.amount, day });
+    // Read out first, so someone who cannot make out the print hears what the paper says.
+    let spoke = false;
+    if (canSpeak(this.lang)) {
+      try {
+        // The voice says "1,840 rupees", which is how it is said; the message keeps the sign.
+        spoke = Boolean(await sendVoice(this.env, this.chatId, await speak(this.env, said.replace(/₹\s?(\d[\d,]*(?:\.\d+)?)/, "$1 rupees"), this.lang), { caption: `📄 ${esc(said)}` }));
+      } catch (err) {
+        console.log("voice failed", String(err));
+      }
+    }
+    if (!spoke) await this.say(`📄 ${esc(said)}`, undefined, msgId);
+    await this.keep({
+      person, relation: "family", title: bill.title, event_date: bill.due, date_phrase: "", ask: [`Has the ${bill.title} been paid?`], tell: [],
+      evidence: "", call_time: "", call_zone: "mine", repeat: "none", title_own: "", event_time: "", ask_own: "", kind: "pay",
+    }, msgId, "");
+    // The amount is kept with the matter, and said back before a call.
+    const t = this.one<ThreadRow>("SELECT * FROM threads WHERE demo = 0 ORDER BY id DESC LIMIT 1");
+    if (t && bill.amount) this.note(t, `${bill.title}: ${bill.amount}`);
+  }
+
   private underDailyCap(): boolean {
     return this.underCap("memo_count", this.isOwner ? Number(this.env.DAILY_MEMO_CAP || "30") : Number(this.env.GUEST_MEMO_CAP || "8"));
   }
@@ -549,6 +609,13 @@ export class ChatStore extends DurableObject<Env> {
     if (waiting?.kind === "from") {
       this.set("awaiting", null);
       return this.onMemo(passedNote(said.trim().slice(0, 60)) + waiting.text, waiting.msg, false);
+    }
+
+    // "Appa" in answer to "Whose bill is this?"
+    if (waiting?.kind === "bill") {
+      this.set("awaiting", null);
+      const name = said.trim().replace(/[.!?।]+$/, "");
+      if (name && name.length <= 30 && name.split(/\s+/).length <= 3) return this.keepBill(waiting.bill, this.whoIs(name), waiting.msg);
     }
 
     // A name in answer to "What's your friend's name?". Anything longer is taken as a new message.
@@ -612,6 +679,8 @@ export class ChatStore extends DurableObject<Env> {
       "/week: what you heard this week, what is coming up, the one thing to ask about first, and who has gone quiet with the last thing you heard." + (this.isOwner ? " It also comes by itself on Sunday at 10 in the morning." : ""),
       "Putting a reminder off: tap Later, or reply to it with when, for example 'tomorrow evening'.",
       "Calls: Kalaji cannot make, join or record a call, and it never contacts your family.",
+      "Bills and premiums: say when one is due ('Appa's electricity bill is due on the 5th of every month'), or send a photo of the bill with a caption saying whose it is. Kalaji says what it is, how much and by when, reminds you three days before and again on the day, and keeps asking until you say it is paid. From a photo it reads bills and payment notices only, and the photo is not kept.",
+      "Medicine running out: say how many are left and how often they are taken ('Ajji has ten BP tablets left, one every night'). Kalaji counts the days and reminds you three days before they run out. It does not remind anyone to take a dose.",
       "Long voice notes: up to five minutes for the owner of the bot, a minute and a half for a guest.",
       "What is kept: the text of what you say, never the audio.",
     ].join("\n");
@@ -809,9 +878,10 @@ export class ChatStore extends DurableObject<Env> {
     const date = parseYmd(f.event_date) ? f.event_date : null;
     const title = await this.titleOf({ title: f.title, title_own: f.title_own });
     const lines = this.hasSentences()
-      ? [esc(await this.own(plan.length > 1 ? "savedMore" : "saved", { person: f.person, title, when: this.when(plan[0].dueAt, "sentence") }))]
+      ? [esc(await this.own(plan.length > 1 && !f.kind ? "savedMore" : "saved", { person: f.person, title, when: this.when(plan[0].dueAt, "sentence") }))]
       : [esc(await this.own("savedMany")), `• <b>${esc(f.person)}</b>: ${esc(title)} · ${esc(this.when(plan[0].dueAt))}`];
     if (f.told_by) lines.push(`↪ ${esc(await this.own("via", { who: f.told_by }))}`);
+    if (f.kind && date) lines.push(`⏳ ${esc(await this.own(f.kind === "pay" ? "payNote" : "stockNote", { day: this.when(date, "label", this.lang, this.theirTz) }))}`);
     if (date && f.date_phrase && weekdayContradicts(f.date_phrase, date)) lines.push(`⚠️ “${esc(f.date_phrase)}” → ${esc(this.when(date, "label", this.lang, this.theirTz))}?`);
     if ((f.repeat ?? "none") !== "none") lines.push(`🔁 ${esc(await this.own(f.repeat === "yearly" ? "everyYear" : f.repeat === "monthly" ? "everyMonth" : "everyWeek"))}`);
     const [undo, change] = await Promise.all([this.own("undo"), this.own("change")]);
@@ -830,7 +900,7 @@ export class ChatStore extends DurableObject<Env> {
       person: t.person, relation: t.relation, title: t.title, event_date: t.event_date ?? "", date_phrase: "",
       ask: items.filter((i) => i.kind === "ask").map((i) => i.text), tell: items.filter((i) => i.kind === "tell").map((i) => i.text),
       evidence: "", call_time: t.call_time ?? "", call_zone: t.call_zone === "theirs" ? "theirs" : "mine", repeat: (t.repeat as Followup["repeat"]) ?? "none", title_own: t.title_own ?? "", event_time: t.event_time ?? "",
-      ask_own: items.find((i) => i.kind === "ask_own")?.text ?? "",
+      ask_own: items.find((i) => i.kind === "ask_own")?.text ?? "", kind: kindOf(t),
     };
   }
 
@@ -846,6 +916,15 @@ export class ChatStore extends DurableObject<Env> {
       if (at) return [{ dueAt: at, label: "next call" }];
     }
     const date = parseYmd(f.event_date) ? f.event_date : null;
+    // A payment, or tablets running out, is asked about while there is still time to act: three days before,
+    // or tomorrow if the day is closer than that. A payment is asked about once more on the day it is due.
+    if (f.kind && date && !f.remind_in && !f.call_date && !f.call_time) {
+      const today = ymd(localParts(now, this.homeTz));
+      const early = addDays(date, -3) > today ? addDays(date, -3) : addDays(today, 1);
+      const first = slotFor(early, this.zones);
+      if (f.kind === "stock" || early >= date) return [{ dueAt: first, label: "next call" }];
+      return [{ dueAt: first, label: "next call" }, { dueAt: slotFor(date, this.zones), label: "the day itself" }];
+    }
     // "Remind me in ten minutes": that moment, whatever else the plan holds.
     let remindAt = f.remind_in ? now + f.remind_in * 1000 : null;
     // A day of its own for the call ("the test is on Thursday, remind me tomorrow evening") is a moment asked for
@@ -997,6 +1076,7 @@ export class ChatStore extends DurableObject<Env> {
     for (const t of f.tell) this.sql.exec("INSERT INTO items (thread_id, kind, text) VALUES (?, 'tell', ?)", id, t);
     for (const p of plan) this.sql.exec("INSERT INTO checkins (thread_id, due_at, label) VALUES (?, ?, ?)", id, p.dueAt, p.label);
     if (f.gentle) this.sql.exec("UPDATE threads SET gentle = 1 WHERE id = ?", id);
+    if (f.kind && date) this.sql.exec("UPDATE threads SET kind = ? WHERE id = ?", f.kind, id);
     // Second-hand news is kept as second-hand: the briefing then shows who it came from, apart from what the person said themselves.
     if (!demo && f.told_by) this.sql.exec("INSERT INTO notes (thread_id, person, text, at) VALUES (?, ?, ?, ?)", id, f.person, `${f.title} (${f.told_by})`, now);
     return id;
@@ -1014,7 +1094,8 @@ export class ChatStore extends DurableObject<Env> {
     const now = Date.now();
     const today = ymd(localParts(now, this.theirTz));
     let date = t.event_date!;
-    for (let i = 0; i < 60 && date <= today; i++) {
+    // A bill paid before its day still belongs to this month: the next one is next month's.
+    for (let i = 0; i < 60 && (date <= today || (i === 0 && kindOf(t))); i++) {
       const d = parseYmd(date)!;
       if (t.repeat === "weekly") date = addDays(date, 7);
       else {
@@ -1029,7 +1110,7 @@ export class ChatStore extends DurableObject<Env> {
       person: t.person, relation: t.relation, title: t.title, event_date: date, date_phrase: "",
       ask: items.filter((i) => i.kind === "ask").map((i) => i.text), tell: items.filter((i) => i.kind === "tell").map((i) => i.text),
       evidence: "", call_time: "", call_zone: "mine", repeat: t.repeat as Followup["repeat"],
-      title_own: t.title_own ?? "", ask_own: items.find((i) => i.kind === "ask_own")?.text ?? "",
+      title_own: t.title_own ?? "", ask_own: items.find((i) => i.kind === "ask_own")?.text ?? "", kind: kindOf(t),
     };
     this.saveThread(f, t.memo_msg, this.plan(f, now, true), now, false);
   }
@@ -1407,7 +1488,11 @@ export class ChatStore extends DurableObject<Env> {
     // How long ago the day was is worked out now, so a postponed reminder never says "today" a day late.
     const today = ymd(localParts(now, this.theirTz));
     const days = t.event_date ? Math.round((Date.parse(today) - Date.parse(t.event_date)) / 86_400_000) : null;
-    const key = days === null ? "openCall" : days < 0 ? "openSoon" : days === 0 ? "openToday" : days === 1 ? "openYesterday" : days >= 6 ? "openWeek" : "openDays";
+    const kind = kindOf(t);
+    const key =
+      kind === "pay" && days !== null ? (days < -1 ? "paySoon" : days === -1 ? "payTomorrow" : days === 0 ? "payToday" : days === 1 ? "payYesterday" : "payLate")
+      : kind === "stock" && days !== null ? (days < 0 ? "stockSoon" : "stockOut")
+      : days === null ? "openCall" : days < 0 ? "openSoon" : days === 0 ? "openToday" : days === 1 ? "openYesterday" : days >= 6 ? "openWeek" : "openDays";
 
     // Fixed sentences filled with what was saved. The question is translated once and used for both
     // the voice and the message, so the two can never differ. No model writes freely, and no digits are spoken.
@@ -1416,7 +1501,7 @@ export class ChatStore extends DurableObject<Env> {
       this.questionOf(t, lang),
       ...tells.slice(0, 2).map((x) => this.loc(x, lang)),
     ]);
-    const draft = question ? `${t.person}, ${question}` : "";
+    const draft = question ? `${t.person}, ${afterName(question)}` : "";
     this.sql.exec("UPDATE checkins SET draft = ? WHERE id = ?", draft, c.id);
     const spoken = [openingOwn, question, ...tellsOwn].filter(Boolean).join(" ");
 
@@ -1472,7 +1557,8 @@ export class ChatStore extends DurableObject<Env> {
       return this.endDemo(t);
     }
     await typing(this.env, this.chatId);
-    const out = await readOutcome(this.env, `${t.person}, ${t.title}`, said);
+    const kind = kindOf(t);
+    const out = await readOutcome(this.env, `${t.person}, ${t.title}`, said, kind);
 
     // The reply is about someone or something else: treat it as a new memo and keep the question open.
     // The question stays on screen with its buttons; it is not asked a second time.
@@ -1491,6 +1577,10 @@ export class ChatStore extends DurableObject<Env> {
 
     // Not asked yet, or no answer yet: the next reminder stands.
     if (out.waiting) {
+      // A bill not yet paid, or tablets not yet bought, with no reminder left: asked about once more, two days on.
+      if (kind && !this.one("SELECT id FROM checkins WHERE thread_id = ? AND status = 'pending'", t.id)) {
+        this.sql.exec("INSERT INTO checkins (thread_id, due_at, label) VALUES (?, ?, 'next call')", t.id, slotFor(addDays(ymd(localParts(Date.now(), this.homeTz)), 2), this.zones));
+      }
       await this.say(esc(await this.progress(t)), undefined, msgId);
       return void (await this.scheduleNext());
     }
@@ -1498,7 +1588,7 @@ export class ChatStore extends DurableObject<Env> {
     // They asked and heard back, so this one is finished. Anything with a new date in the reply
     // (a review next week, a result on Friday) starts its own reminder, with Undo.
     const role = /^(the )?(doctor|dr\.?|hospital|clinic|physio|nurse|teacher|office|bank)$/i;
-    const found = out.resolved ? [] : await extractFollowups(this.env, said, Date.now(), this.theirTz).catch(() => []);
+    const found = out.resolved || kind ? [] : await extractFollowups(this.env, said, Date.now(), this.theirTz).catch(() => []);
     const more: Followup[] = [];
     for (const f of found) {
       // "She", "her", "he": in a reply about Ajji that is Ajji, not a second person called Her.
@@ -1509,7 +1599,7 @@ export class ChatStore extends DurableObject<Env> {
     }
     // The answer set something going (new tablets, physiotherapy): one question about that, a week on.
     // Once per matter: nothing is chained onto a question that was itself chained.
-    if (!t.gentle && !out.resolved && out.next_title && out.next_ask && !more.some((f) => f.person.toLowerCase() === t.person.toLowerCase())) {
+    if (!t.gentle && !kind && !out.resolved && out.next_title && out.next_ask && !more.some((f) => f.person.toLowerCase() === t.person.toLowerCase())) {
       more.push({
         person: t.person, relation: t.relation as Followup["relation"], title: out.next_title, event_date: "", date_phrase: "", ask: [out.next_ask], tell: [],
         evidence: said.slice(0, 300), call_time: "", call_zone: "mine", repeat: "none", title_own: "", event_time: "", ask_own: "", gentle: true,
@@ -1684,6 +1774,22 @@ const PHRASES = {
   openDays: { en: (v) => `It has been a few days since ${v.person}'s ${v.title}.`, kn: (v) => `${v.person}: ${v.title}. ಕೆಲವು ದಿನ ಆಯ್ತು.` },
   openWeek: { en: (v) => `It has been a week since ${v.person}'s ${v.title}.`, kn: (v) => `${v.person}: ${v.title}. ಒಂದು ವಾರ ಆಯ್ತು.` },
   openSoon: { en: (v) => `${v.person}'s ${v.title} is coming up.`, kn: (v) => `${v.person}: ${v.title}. ಹತ್ತಿರ ಬಂತು.` },
+  paySoon: { en: (v) => `${v.person}'s ${v.title} is due in a few days.` },
+  payTomorrow: { en: (v) => `${v.person}'s ${v.title} is due tomorrow.` },
+  payToday: { en: (v) => `${v.person}'s ${v.title} is due today.` },
+  payYesterday: { en: (v) => `${v.person}'s ${v.title} was due yesterday.` },
+  payLate: { en: (v) => `${v.person}'s ${v.title} was due a few days ago.` },
+  stockSoon: { en: (v) => `${v.person}'s ${v.title} will run out in a few days.` },
+  stockOut: { en: (v) => `${v.person}'s ${v.title} may have run out.` },
+  payNote: { en: (v) => `Due ${v.day}. I'll ask before then, and again on the day.` },
+  stockNote: { en: (v) => `That lasts until about ${v.day}. I'll ask before it runs out.` },
+  asPhoto: { en: () => "Please send that as a photo, not as a file." },
+  cantRead: { en: () => "I couldn't read any words in that picture. Could you send a clearer one?" },
+  notBill: { en: () => "From a photo I only read bills and payment notices. Tell me about this one in a voice note." },
+  billNoDay: { en: (v) => `That looks like a ${v.title}, but I can't find the day it is due. Tell me the day and I'll remind you.` },
+  whoseBill: { en: (v) => `Whose ${v.title} is this?` },
+  billIs: { en: (v) => `${v.person}'s ${v.title} is ${v.amount}, due ${v.day}.` },
+  billIsNoSum: { en: (v) => `${v.person}'s ${v.title} is due ${v.day}.` },
   openCall: { en: (v) => `You wanted to check in with ${v.person} about ${v.title}.`, kn: (v) => `${v.person}: ${v.title}. ಕೇಳ್ಬೇಕು ಅಂದಿದ್ದೆ.` },
   weekFirst: { en: () => "If you ask about one thing this week:" },
   weekTitle: { en: () => "Your week", kn: () => "ಈ ವಾರ" },
@@ -1725,6 +1831,15 @@ function guestWelcome(env: Env): string {
   ].join("\n");
 }
 
+/** "Appa, has the bill been paid?": an English question that follows a name starts small. */
+function afterName(question: string): string {
+  return /^(How|Has|Have|Had|Did|Do|Does|Is|Are|Was|Were|What|When|Where|Which|Who|Why|Will|Would|Can|Could|Should|Any)\s/.test(question) ? question[0].toLowerCase() + question.slice(1) : question;
+}
+
+function kindOf(t: { kind?: string | null }): Followup["kind"] {
+  return t.kind === "pay" || t.kind === "stock" ? t.kind : undefined;
+}
+
 /** What a guest is told with the list: where they are taken to be, and the day's allowance. */
 function guestTerms(env: Env): string {
   return `I'm taking it that you are in India. If not: <code>/city Stockholm</code>\nThis runs on one person's hackathon credits, so it is ${Number(env.GUEST_MEMO_CAP || "8")} notes a day.`;
@@ -1742,6 +1857,8 @@ function help(owner: boolean): string {
     "🎙 A voice note or a typed message, in your own language. Several people in one note is fine.",
     "↪ Or forward me a message someone sent you.",
     "🌱 Good news counts: “Thatha has started a garden” gets one question a week later.",
+    "💊 “Ajji has ten BP tablets left, one every night”: I count the days and ask before they run out.",
+    "🧾 A bill or a premium: tell me when it is due, or send a photo of the bill. I ask three days before, and on the day.",
     "🤫 “Akka said Appa skipped his check-up” is kept under Appa. The question won't mention Akka.",
     "",
     "<b>What I do</b>",
@@ -1772,6 +1889,6 @@ function help(owner: boolean): string {
     "/forget · delete everything",
     "/help · this list",
     "",
-    "<i>I keep the text of what you say, never your audio. I can't make, join or record a call, and I never contact your family.</i>",
+    "<i>I keep the text of what you say, never your audio or a photo. I can't make, join or record a call, and I never contact your family.</i>",
   ].join("\n");
 }

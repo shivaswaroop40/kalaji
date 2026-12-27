@@ -1,4 +1,4 @@
-// Every call to Sarvam lives here. Eight products, each with one visible job:
+// Every call to Sarvam lives here. Nine products, each with one visible job:
 //   saaras:v4      speech-to-text   hears the memo (Kannada, English, or both)
 //   sarvam-105b    chat             pulls out who, what and when
 //   gemma4         chat             an open model on Token Factory, asked when Sarvam 105B does not answer
@@ -11,7 +11,7 @@
 import type { Env } from "./env";
 import { KANNADA_ENDINGS, sameKin, sameName, settleName } from "./names";
 import { splitOgg, isOgg } from "./ogg";
-import { calendarLines, localParts, parseYmd, secondsUntil, settleDate, writtenDate, zonedToUtc } from "./time";
+import { addDays, calendarLines, localParts, parseYmd, secondsUntil, settleDate, writtenDate, ymd, zonedToUtc } from "./time";
 
 const BASE = "https://api.sarvam.ai";
 
@@ -218,6 +218,11 @@ export interface Followup {
   told_by?: string;
   /** A good or everyday thing asked about once, a week on. No second reminder follows it. */
   gentle?: boolean;
+  /**
+   * 'pay': something due to be paid by event_date (a bill, a premium). 'stock': tablets or another supply that
+   * runs out on event_date. Both are asked about a few days before the day, while there is still time to act.
+   */
+  kind?: "pay" | "stock";
 }
 
 interface ChatResponse {
@@ -568,6 +573,9 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     "- remind_in: ONLY if the speaker asks to be reminded after a delay ('remind me in ten minutes', 'in 10 seconds', 'after an hour', ಒಂದು ಗಂಟೆ ಆದ್ಮೇಲೆ ನೆನಪಿಸು), that delay in seconds: ten minutes is 600. 0 otherwise. A clock time ('remind me at 3:37') is call_time, not this.",
     "- call_zone: 'mine' if that time is on the speaker's own clock, which is the default, or 'theirs' if it is on the other person's clock.",
     "- The person is whoever the matter is about. If the speaker talked to Amma about Amma's own doctor visit, the person is Amma.",
+    "- kind: 'pay' when the matter is something that person has to pay by a day (a bill, an insurance premium, rent, fees, a loan instalment, tax). event_date is the day it is due, title names what is paid without the word due ('electricity bill', 'health insurance premium'), and ask is whether it has been paid ('Has the electricity bill been paid?').",
+    "- kind: 'stock' when the memo says how much of a medicine or another supply that person has left ('ten BP tablets left, one every night', 'insulin for a week', ಮಾತ್ರೆ ಇನ್ನು ಹತ್ತು ಇದೆ). title names it ('BP tablets'), left is the number left, per_day is how many are used in a day (one every night is 1, twice a day is 2), and if the memo gives days instead of a count, left is that number of days and per_day is 1. event_date and date_phrase are empty: the day it runs out is worked out from the numbers. ask is whether they have more ('Have you got the next strip of BP tablets?').",
+    "- kind is an empty string for everything else, and then left and per_day are 0.",
     "- repeat: 'yearly' for a birthday or anniversary; 'monthly' or 'weekly' only if the speaker says it happens every month or every week. 'Next month' or 'next week' is a single date, so repeat is 'none'. Otherwise 'none'.",
     "- If the memo ends with a note in square brackets giving the same thing in English, the speaker moved between several languages and the transcript above it is garbled in places. Use both, and trust the English where they differ.",
     "- If the speaker says they need to talk to, call, message or email someone, that is an entry even though nothing has happened yet: person is who they must reach (a company or office counts, by its name), title is what it is about or simply 'call' or 'email', tell is what they want to say, ask is empty. If they give a time for it ('at 3 PM', 'at 8 in the morning'), that is call_time on the speaker's own clock, and the day they give is event_date.",
@@ -617,8 +625,11 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
             remind_in: { type: "integer" },
             replaces: { type: "integer" },
             repeat: { type: "string", enum: ["none", "weekly", "monthly", "yearly"] },
+            kind: { type: "string", enum: ["", "pay", "stock"] },
+            left: { type: "number" },
+            per_day: { type: "number" },
           },
-          required: ["person", "person_own", "relation", "title", "title_own", "ask_own", "event_date", "date_phrase", "ask", "tell", "evidence", "event_time", "call_time", "call_date", "call_part", "call_zone", "remind_in", "replaces", "repeat"],
+          required: ["person", "person_own", "relation", "title", "title_own", "ask_own", "event_date", "date_phrase", "ask", "tell", "evidence", "event_time", "call_time", "call_date", "call_part", "call_zone", "remind_in", "replaces", "repeat", "kind", "left", "per_day"],
         },
       },
       news: {
@@ -645,7 +656,12 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     const who = typeof e.told_by === "string" ? tidyName(e.told_by).slice(0, 40) : "";
     return who && who.toLowerCase() !== e.person.trim().toLowerCase() && (grounded(who, transcript) || known.some((k) => k.toLowerCase() === who.toLowerCase())) ? who : "";
   };
-  const news = rawNews.slice(0, 6).map((n) => ({ person: nameOf(n), text: n.text.trim().slice(0, 120), told_by: toldBy(n as { person: string; told_by?: unknown }) }));
+  // The note in square brackets that says who a memo is about is Kalaji's own, not something the speaker said about them.
+  const ownNote = (/^\[[^\]]*\]\n/.exec(transcript)?.[0] ?? "").toLowerCase();
+  const news = rawNews
+    .filter((n) => !ownNote || !ownNote.includes(n.text.trim().toLowerCase().replace(/[.\s]+$/, "")))
+    .slice(0, 6)
+    .map((n) => ({ person: nameOf(n), text: n.text.trim().slice(0, 120), told_by: toldBy(n as { person: string; told_by?: unknown }) }));
   const raw = (out.followups ?? [])
     .filter((f) => f && typeof f.person === "string" && f.person.trim() && typeof f.title === "string" && f.title.trim())
     .filter((f) => grounded(typeof f.title_own === "string" ? f.title_own : "", transcript) && named(f, transcript))
@@ -690,14 +706,23 @@ export async function readMemo(env: Env, transcript: string, nowMs: number, thei
     const part = { morning: "09:00", afternoon: "14:00", evening: "18:00", night: "20:30" }[String((f as { call_part?: unknown }).call_part)] ?? "";
     const callTime = typeof f.call_time === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(f.call_time.trim()) ? f.call_time.trim() : part;
     const eventTime = typeof f.event_time === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(f.event_time.trim()) ? f.event_time.trim() : "";
+    // Tablets: the day they run out is arithmetic, so it is done here and not by the model.
+    const left = Number((f as { left?: unknown }).left), perDay = Number((f as { per_day?: unknown }).per_day);
+    const lasts = f.kind === "stock" && left > 0 && perDay > 0 && left / perDay <= 400 ? Math.floor(left / perDay) : null;
+    const runsOut = lasts === null ? "" : addDays(ymd(localParts(nowMs, theirTz)), lasts);
+    const kind = runsOut ? "stock" : f.kind === "pay" && eventDate ? "pay" : undefined;
+    // "electricity bill due" is the electricity bill; "ten BP tablets left" are the BP tablets.
+    const named = kind === "pay" ? title.replace(/\s+(due|payment due|due date)$/i, "") : kind === "stock" ? title.replace(/^(\d+|a few|some|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty)\s+/i, "").replace(/\s+(left|remaining|running (out|low))$/i, "") : title;
     return {
       person: nameOf(f),
       relation: ["family", "friend", "other"].includes(f.relation) ? f.relation : "other",
-      title,
-      event_date: eventDate,
+      title: named,
+      kind,
+      event_date: runsOut || eventDate,
       date_phrase: dated && typeof f.date_phrase === "string" ? f.date_phrase.trim() : "",
       // For someone's health there is one right question, and it is not left to the model.
-      ask: HEALTH.test(title) ? ["How are you feeling now?"] : asks,
+      // A payment and a supply have theirs too: has it been paid, is there more.
+      ask: kind === "pay" ? [asks[0] || `Has the ${named} been paid?`] : kind === "stock" ? [asks[0] || `Have you got more ${named}?`] : HEALTH.test(title) ? ["How are you feeling now?"] : asks,
       tell,
       evidence: typeof f.evidence === "string" ? f.evidence.trim().slice(0, 300) : "",
       told_by: toldBy(f as { person: string; told_by?: unknown }),
@@ -809,6 +834,89 @@ function samePerson(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase() || sameName(a, b) || sameKin(a, b);
 }
 
+/**
+ * Read the words printed on a photo of a bill or a payment notice.
+ * Document AI (Sarvam Vision) works as a job: hand the picture over, wait until it has been read,
+ * then collect the text in reading order. Returns "" when no words were found.
+ */
+export async function readPhoto(env: Env, image: Uint8Array, mime: string): Promise<string> {
+  const headers = { "api-subscription-key": env.SARVAM_API_KEY };
+  const form = new FormData();
+  form.append("file", new Blob([image], { type: mime }), mime === "image/png" ? "photo.png" : "photo.jpg");
+  // No language is named: left alone, it reads Indian scripts and the English beside them.
+  form.append("output_format", "md");
+  await charge(env);
+  const made = await fetch(BASE + "/doc-ai/v1/job/parse", { method: "POST", headers, body: form });
+  if (!made.ok) throw new Error(`Sarvam Document AI returned ${made.status}: ${(await made.text()).slice(0, 300)}`);
+  const { job_id } = (await made.json()) as { job_id: string };
+
+  // A single photo is read in about three seconds. Give it half a minute, then give up.
+  let state = "pending";
+  for (let i = 0; i < 20 && state !== "completed" && state !== "partially_completed"; i++) {
+    await pause(1500);
+    const res = await fetch(`${BASE}/doc-ai/v1/job/${job_id}/status`, { headers });
+    if (!res.ok) continue;
+    state = ((await res.json()) as { status?: string }).status ?? state;
+    if (state === "failed" || state === "rejected") throw new Error(`Sarvam Document AI could not read the photo: ${state}`);
+  }
+  if (state !== "completed" && state !== "partially_completed") throw new Error("Sarvam Document AI took too long");
+
+  const res = await fetch(`${BASE}/doc-ai/v1/job/${job_id}/results`, { headers });
+  if (!res.ok) throw new Error(`Sarvam Document AI results returned ${res.status}`);
+  const data = (await res.json()) as { documents?: { pages?: { blocks?: { text?: string; reading_order?: number }[] }[] }[] };
+  const lines: string[] = [];
+  for (const doc of data.documents ?? [])
+    for (const page of doc.pages ?? [])
+      for (const block of [...(page.blocks ?? [])].sort((a, b) => (a.reading_order ?? 0) - (b.reading_order ?? 0))) if (block.text?.trim()) lines.push(block.text.trim());
+  return lines.join("\n").slice(0, 1500);
+}
+
+export interface Bill {
+  /** What is to be paid, in two to four English words: electricity bill, health insurance premium. */
+  title: string;
+  /** The amount as printed, with its currency: "₹1,840". Empty if the paper gives none. */
+  amount: string;
+  /** The last day to pay, YYYY-MM-DD, or "" if the paper gives none. */
+  due: string;
+  /** The person named in the caption, if any. */
+  person: string;
+}
+
+/**
+ * What a photographed bill or payment notice asks for. Null when the words are not a bill at all:
+ * Kalaji reads bills from photos and nothing else.
+ */
+export async function readBill(env: Env, words: string, caption: string, nowMs: number, theirTz: string): Promise<Bill | null> {
+  const out = await callTool<{ is_bill?: boolean; title?: string; amount?: string; due?: string; person?: string }>(
+    env,
+    [
+      "Below are the words read from a photo, and the caption the sender wrote with it, which may be empty.",
+      "Decide whether the photo is a bill or a notice asking for a payment: electricity, water, gas, phone, internet, property tax, rent, school or hospital fees, an insurance premium, a loan instalment.",
+      "- is_bill: true only for such a paper. A receipt for something already paid, a prescription, a ticket, a letter or a chat is not one.",
+      "- title: what is to be paid, in two to four plain English words, with no company name and no amount: electricity bill, water bill, health insurance premium.",
+      "- amount: the total to pay as printed, with its currency sign or word (₹1,840, Rs. 12,500). The amount due now, not arrears lines or the amount after the due date. Empty if none is printed.",
+      "- due: the last day to pay without a penalty, as YYYY-MM-DD. Indian papers write day first: 05/01/2027 is 5 January 2027. Empty if none is printed. Never the bill date or the reading date.",
+      "- person: ONLY the name or kinship word in the caption that says whose bill it is (\"Appa's electricity bill\" gives Appa), in Latin letters. Empty if the caption names nobody. Never a name printed on the bill.",
+      "Use only what is written. Never guess an amount or a date.",
+      `Today is ${ymd(localParts(nowMs, theirTz))}.`,
+    ].join("\n"),
+    `Caption: ${caption || "(none)"}\nWords on the photo:\n${words}`,
+    "read_bill",
+    "Record what the bill asks for.",
+    { type: "object", properties: { is_bill: { type: "boolean" }, title: { type: "string" }, amount: { type: "string" }, due: { type: "string" }, person: { type: "string" } }, required: ["is_bill", "title", "amount", "due", "person"] },
+  );
+  if (!out.is_bill || typeof out.title !== "string" || !out.title.trim()) return null;
+  // An amount or a date that is not on the paper is dropped.
+  const digits = (x: string) => x.replace(/\D/g, "");
+  const flat = digits(words);
+  const printed = typeof out.amount === "string" && digits(out.amount).length > 0 && flat.includes(digits(out.amount.replace(/\.\d{1,2}\b/, "")));
+  // "Rs. 1,840.00" is shown as ₹1,840: the paise are kept only when there are some.
+  const amount = printed ? out.amount!.trim().replace(/\.00\b/, "").replace(/^(rs\.?|inr|₹)\s*/i, "₹").replace(/\s*\/-$/, "").slice(0, 24) : "";
+  const due = typeof out.due === "string" && parseYmd(out.due.trim()) ? out.due.trim() : "";
+  const person = typeof out.person === "string" && out.person.trim() && grounded(out.person.trim(), caption) ? tidyName(out.person.trim()).slice(0, 40) : "";
+  return { title: tidyTitle(out.title).slice(0, 60), amount, due, person };
+}
+
 export interface Outcome {
   about_this: boolean;
   /** They have not asked yet, or the answer is not known yet. */
@@ -821,7 +929,7 @@ export interface Outcome {
 }
 
 /** Read the reply to "how did it go?". It may be an answer, or it may be about something else entirely. */
-export async function readOutcome(env: Env, about: string, said: string): Promise<Outcome> {
+export async function readOutcome(env: Env, about: string, said: string, kind?: Followup["kind"]): Promise<Outcome> {
   const system = [
     "Someone was asked how their check-in with a person about a matter went. Below is the matter and what they replied.",
     "Record only what they said. Never add facts.",
@@ -830,6 +938,9 @@ export async function readOutcome(env: Env, about: string, said: string): Promis
     "- resolved: true only if they said the matter is over and needs no more check-ins.",
     "- next_title and next_ask: ONLY if the reply says something new has started or changed for that person because of this, and it goes on (new tablets, a changed dose, physiotherapy, two weeks of rest, a diet, a course that has begun). next_title names it in two to four English words (new tablets, physiotherapy). next_ask is one short, warm question to put to that person in a week, spoken to that person: it says 'you' and 'your', never 'she', 'her', 'he', 'his' or their name (How are the new tablets suiting you?). Both are empty strings when nothing new started, when all is simply well and over, or when the reply gives a date for the next thing (that is handled elsewhere). Use only what the reply says.",
     "- waiting: true if they have not managed to ask yet, could not reach the person, or the answer is still not known (results not out, no reply yet). False once they report anything the person said or what happened.",
+    // A payment or a supply is finished only when it is paid or bought. "Not yet, he will go tomorrow" keeps it open.
+    ...(kind === "pay" ? ["- This matter is a payment. waiting is true as long as the reply says it has not been paid yet, whatever else it says ('he will go tomorrow', 'she forgot'). Once the reply says it is paid, waiting is false and resolved is true. next_title and next_ask are empty."] : []),
+    ...(kind === "stock" ? ["- This matter is a medicine or supply that is running out. waiting is true as long as the reply says they have not got more yet, whatever else it says. Once the reply says they have more, or no longer need it, waiting is false and resolved is true. next_title and next_ask are empty."] : []),
   ].join("\n");
   const out = await callTool<Partial<Outcome>>(env, system, `The matter: ${about}\nTheir reply: ${said}`, "record_outcome", "Record how the check-in went.", {
     type: "object",
