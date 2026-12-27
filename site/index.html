@@ -174,7 +174,7 @@ h1.ask .caret{display:inline-block;width:.07em;height:.82em;margin-left:.06em;ba
 .row p{color:var(--soft);font-size:16.5px;max-width:46em}
 .row p + p{margin-top:9px}
 .row p b{color:var(--ink);font-weight:600}
-.jobs{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-template-rows:repeat(4,auto);grid-template-columns:1fr 1fr;column-gap:64px}
+.jobs{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-template-rows:repeat(5,auto);grid-template-columns:1fr 1fr;column-gap:64px}
 .jobs li{display:grid;grid-template-columns:128px minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:15.5px;line-height:1.35;color:var(--soft)}
 .jobs code{font-family:var(--mono);font-size:13px;color:var(--red-deep);padding-top:2px}
 
@@ -375,7 +375,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
     <p class="zone"><b>Another city or another country.</b> Kalaji picks an hour when you are both awake.</p>
   </section>
 
-  <section class="more" id="more" aria-label="Four more things Kalaji does, with an invented family">
+  <section class="more" id="more" aria-label="Six more things Kalaji does, with an invented family">
     <div>
       <span class="mono">Good news</span>
       <h3>A new garden gets a question too.</h3>
@@ -410,7 +410,26 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       <div class="talk">
         <div class="m bot"><b>If you ask about one thing this week:</b><br>Appa · heart scan</div>
         <div class="m bot"><b>It has been a while</b><br>Chikkamma: knee operation recovery · All good.</div>
-        <a class="watch" href="/demo?lang=en">Watch all four</a>
+        <a class="watch" href="/demo?lang=en">Watch these four</a>
+      </div>
+    </div>
+    <div>
+      <span class="mono">Tablets</span>
+      <h3>It counts the days, so she never runs out.</h3>
+      <div class="talk">
+        <div class="m me">Ajji has ten BP tablets left, one every night.</div>
+        <div class="day">Three days before they run out · Kalaji</div>
+        <div class="m bot">Ajji, have you got the next strip of BP tablets?</div>
+      </div>
+    </div>
+    <div>
+      <span class="mono">Bills</span>
+      <h3>A photo of the bill is enough.</h3>
+      <div class="talk">
+        <div class="m me">📷 Appa's electricity bill</div>
+        <div class="m bot">Appa's electricity bill is ₹1,840, due 5 Jan.</div>
+        <div class="day">Three days before, and on the day · Kalaji</div>
+        <div class="m bot">Appa, has the electricity bill been paid?</div>
       </div>
     </div>
   </section>
@@ -425,6 +444,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
       <li><code>mayura:v1</code><span>Writes the question the way you speak.</span></li>
       <li><code>bulbul:v3</code><span>Speaks the reminder, in eleven languages.</span></li>
       <li><code>Dictate</code><span>Writes out a long voice note whole.</span></li>
+      <li><code>Document AI</code><span>Reads a photo of a bill.</span></li>
       <li><code>Token Factory</code><span>Steps in when Sarvam 105B does not answer.</span></li>
       <li><code>Managed Agents</code><span>Picks the one thing to ask first on Sunday.</span></li>
     </ul>
@@ -439,7 +459,7 @@ footer{max-width:1120px;margin:14px auto 0;display:flex;justify-content:space-be
     <span class="mono">Privacy</span>
     <div>
       <p><b>No calls.</b> Kalaji does not make, join or record them. It only gets what you send it in the chat.</p>
-      <p><b>Text, never audio.</b> <code>/forget</code> deletes all of it, and Kalaji messages nobody but you.</p>
+      <p><b>Text, never audio or photos.</b> <code>/forget</code> deletes all of it, and Kalaji messages nobody but you.</p>
       <p><b>Not end-to-end encrypted.</b> Your words go to Sarvam and are kept on Cloudflare. <a href="https://github.com/shivaswaroop40/kalaji">The code is on GitHub</a>.</p>
     </div>
   </section>
